@@ -53,7 +53,7 @@ The PCF8563 is an I2C device at 7-bit address `0x51` (write `0xA2`, read `0xA3`)
 | Address | Register | Bits | Description |
 |--------:|----------|------|-------------|
 | `0x00` | Control_status_1 | `TEST1`, `STOP`, `TESTC` | `STOP` (bit 5) freezes the divider chain and stops the clock; the first tick lands about 0.5 s after it is released, which is how you set the time accurately. `TEST1` (bit 7) is an external-clock test mode and `TESTC` (bit 3) enables the power-on-reset override; both must be 0 in normal use (`TESTC` is 1 after reset) |
-| `0x01` | Control_status_2 | `TI_TP`, `AF`, `TF`, `AIE`, `TIE` | `AF` (bit 3) is the alarm flag and `TF` (bit 2) the timer flag; each stays set until software clears it by writing 0 (writing 1 leaves it unchanged). `AIE` (bit 1) and `TIE` (bit 0) gate whether `AF`/`TF` drive the `/INT` pin. `TI_TP` (bit 4) selects whether a timer interrupt is a pulse or follows `TF` |
+| `0x01` | Control_status_2 | `TI_TP`, `AF`, `TF`, `AIE`, `TIE` | `AF` (bit 3) is the alarm flag and `TF` (bit 2) the timer flag; each stays set until software clears it by writing 0 (writing 1 leaves it unchanged). `AIE` (bit 1) and `TIE` (bit 0) gate whether `AF`/`TF` drive the `/INT` pin. `TI_TP` (bit 4) selects the timer interrupt shape: 1 makes `/INT` pulse at each countdown expiry (width depends on the timer source clock and count; 1/64 s for the 1 Hz and 1/60 Hz sources), 0 makes `/INT` follow `TF` |
 | `0x02` | VL_seconds | `VL`, seconds 00–59 | Bit 7 is `VL`, the voltage-low flag: set at power-on and whenever VDD sagged too low for the clock contents to be trusted. Writing the seconds register clears it. The low 7 bits are BCD seconds |
 | `0x03` | Minutes | minutes 00–59 | BCD minutes |
 | `0x04` | Hours | hours 00–23 | BCD hours, 24-hour clock only; there is no AM/PM mode |
@@ -67,7 +67,7 @@ The PCF8563 is an I2C device at 7-bit address `0x51` (write `0xA2`, read `0xA3`)
 | `0x0C` | Weekday_alarm | `AE_W`, weekday 0–6 | Alarm weekday, with the same inverted `AE_W` enable bit |
 | `0x0D` | CLKOUT_control | `FE`, `FD[1:0]` | `FE` (bit 7) enables the CLKOUT pin (chip pin 7, not brought out on this module). `FD` selects 32768 Hz (`00`), 1024 Hz (`01`), 32 Hz (`10`), or 1 Hz (`11`). It defaults to enabled at 32768 Hz at power-on. CLKOUT is open-drain, so it needs a pull-up resistor to measure |
 | `0x0E` | Timer_control | `TE`, `TD[1:0]` | `TE` (bit 7) enables the countdown timer. `TD` selects its source clock: 4096 Hz (`00`), 64 Hz (`01`), 1 Hz (`10`), or 1/60 Hz (`11`). Leave `TD` at 1/60 Hz when the timer is unused, to save power |
-| `0x0F` | Timer | countdown 0–255 | 8-bit binary (not BCD) countdown value. The countdown period is the value divided by the source clock frequency; `TF` is set at the end of each countdown. Read it twice and check for a consistent value, since it cannot be frozen during a read |
+| `0x0F` | Timer | countdown 0–255 | 8-bit binary (not BCD) countdown value. The countdown period is the value divided by the source clock frequency; `TF` is set at the end of each countdown and the timer reloads and repeats until disabled (a loaded value of 0 stops it). Read it twice and check for a consistent value, since it cannot be frozen during a read |
 
 A few things that catch people out:
 

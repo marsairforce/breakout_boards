@@ -71,6 +71,9 @@ PCF8563 RTC test menu
   9  Show CLKOUT
   r  Dump all registers
   c  Calibrate       (drift vs millis(), any key stops)
+  t  Set timer       (90, 1.5m repeat, 5 once, raw, off)
+  u  Show timer
+  p  1 Hz pulse      (/INT calibration pulse, toggles)
   ?  This menu
 >
 ```
@@ -140,6 +143,21 @@ Menu `c` measures the RTC's drift over I2C against the microcontroller's `millis
 The maths: `drift_ppm = (rtc_ms - real_ms) / real_ms * 1e6`, positive meaning the RTC runs fast. One second of drift over 1000 seconds (16.7 minutes) is 1000 ppm, about 32.8 Hz at the crystal. Tick detection is good to a few milliseconds, so resolution improves with run length — roughly 50 ppm after 100 s, near 1 ppm after 1000 s, finer over an hour. If the RTC runs fast, increase the trimmer capacitance (C2) to slow it; if slow, decrease it. Adjust a little, then run `c` again.
 
 **The reference is the limit, not the method.** `millis()` on an Arduino Uno or Nano runs from a ceramic resonator accurate to about ±0.5% (±5000 ppm, up to ~7 minutes a day). Calibrating against that dials the RTC to match the resonator, not true time — the display will happily converge to 0.0 ppm of the wrong answer. The same measurement against an ESP32's crystal (±10 ppm class) or an NTP-synced clock is what lets C2 be set to within a few ppm. On the Uno, menu `c` is still useful for seeing relative changes as you turn the trimmer, and for checking the RTC ticks at a sane rate, but treat the absolute ppm number as "relative to this Uno".
+
+### Countdown timer (t, u, p)
+
+The PCF8563 has an 8-bit countdown timer (registers `0x0E`/`0x0F`) clocked from 4096 Hz, 64 Hz, 1 Hz, or 1/60 Hz. At the end of every countdown it sets TF and reloads, so repeating is native to the chip. Menu `t` sets it, menu `u` shows its state (enabled, source clock, count remaining, TF/TIE, /INT mode and pin level), and `off` at the timer prompt stops it.
+
+At the timer prompt you can enter:
+
+- A duration with an optional mode: `500ms`, `0.5`, `90`, `1.5m`, `2h`, each optionally followed by `repeat` (the default) or `once`. Bare numbers are seconds. The sketch picks the finest source clock whose 8-bit count can hold the duration and reports the actual period it programmed, which may differ slightly from what you typed (for example `90` becomes source 1 Hz, count 90; `1.5m` the same; `2h` becomes source 1/60 Hz, count 120). The longest possible period is 255 minutes (4.25 h) and the shortest is one 4096 Hz tick, about 0.24 ms.
+- `raw <td> <n> [repeat|once]` to program the registers directly: `td` 0–3 selects 4096 Hz, 64 Hz, 1 Hz, 1/60 Hz, and `n` is the 1–255 countdown value. Period is `n` divided by the source frequency.
+- `1hz` for the calibration pulse (same as menu `p`, below).
+- `off` to stop the timer and release /INT.
+
+In **repeat** mode the sketch sets TI_TP=1, so /INT pulses low at each expiry (pulse width depends on the source clock: 1/64 s for the 1 Hz and 1/60 Hz sources, 1/64 s or 1/128 s at 64 Hz, about 0.12–0.24 ms at 4096 Hz). Expiries of a second or longer are also announced in the terminal. In **once** mode TI_TP=0, so /INT follows TF; when the timer expires the sketch disables the countdown (stopping the reload) but leaves /INT held low until you turn the timer off — handy for catching the event on a scope or LED. Note the first countdown can be up to one source-clock tick short, since the source divider is free-running and not synchronised to when you enable the timer; steady-state repeat periods are exact.
+
+Menu `p` toggles the **1 Hz calibration pulse**: the timer at source 1 Hz, count 1, repeating, giving a 15.6 ms low pulse on /INT (module pin 4, already pulled up on board) every second. Clip the scope onto pin 4 and measure the period to trim C2 — no probing the crystal pins (which loads the oscillator and shifts the frequency you are trying to measure) and no external pull-up needed, unlike CLKOUT. The measurement is then limited by the scope's timebase accuracy, not the module.
 
 ### Register dump (r)
 

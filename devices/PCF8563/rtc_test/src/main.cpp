@@ -69,6 +69,7 @@ static const uint8_t CTRL1_STOP  = 0x20; // bit 5: freeze the divider chain
 static const uint8_t CTRL1_TESTC = 0x08; // bit 3: POR override; 0 = normal
 
 // Control_status_2 bits
+static const uint8_t CTRL2_TI_TP = 0x10; // bit 4: 1 = /INT pulses, 0 = follows TF
 static const uint8_t CTRL2_AF  = 0x08; // bit 3: alarm flag
 static const uint8_t CTRL2_TF  = 0x04; // bit 2: timer flag
 static const uint8_t CTRL2_AIE = 0x02; // bit 1: alarm interrupt enable
@@ -309,7 +310,7 @@ static bool updateControl2(bool clearAf, int8_t aie) { // aie: -1 keep, 0/1 set
   if (!readReg(REG_CONTROL2, control2)) return false;
   uint8_t next = control2 & (CTRL2_AF | CTRL2_TF | CTRL2_AIE | CTRL2_TIE);
   // TI_TP (bit 4) is preserved too, in case the timer is in use.
-  next |= control2 & 0x10;
+  next |= control2 & CTRL2_TI_TP;
   if (clearAf) next &= (uint8_t)~CTRL2_AF;
   if (aie == 0) next &= (uint8_t)~CTRL2_AIE;
   if (aie == 1) next |= CTRL2_AIE;
@@ -518,6 +519,263 @@ static bool writeAlarm(const Alarm &a) {
 }
 
 // ------------------------------------------------------------------
+// Countdown timer (registers 0x0E/0x0F)
+//
+// The chip timer counts down from an 8-bit binary value at one of
+// four source clocks (4096 Hz, 64 Hz, 1 Hz, 1/60 Hz), sets TF at the
+// end of every countdown, and reloads -- so repeating is native.
+// TI_TP=1 makes /INT pulse at each expiry (pulse width depends on
+// the source clock; 1/64 s for the 1 Hz and 1/60 Hz sources);
+// TI_TP=0 makes /INT follow TF, staying low until TF is cleared.
+// One-shot is done in software: on expiry the sketch disables TE
+// (stopping the reload) but leaves TF/TIE set, so /INT stays held
+// low until the timer is turned off from the menu.
+//
+// The 1 Hz calibration pulse is just the timer at source=1 Hz, n=1,
+// repeating, in pulse mode: a 15.6 ms low pulse on /INT (module
+// pin 4, already pulled up on board) every second, ready for a
+// scope without probing the crystal pins or CLKOUT.
+// ------------------------------------------------------------------
+
+static bool timerArmed = false;     // sketch is managing a running timer
+static bool timerRepeat = true;
+static bool timerCalibPulse = false;
+static uint32_t timerPeriodMs = 0;
+static uint32_t timerLastPollMs = 0;
+
+static const char *timerSourceName(uint8_t td) {
+  switch (td & 0x03) {
+    case 0: return "4096 Hz";
+    case 1: return "64 Hz";
+    case 2: return "1 Hz";
+    default: return "1/60 Hz";
+  }
+}
+
+static uint32_t timerPeriodFor(uint8_t td, uint8_t n) {
+  switch (td & 0x03) {
+    case 0: return ((uint32_t)n * 1000UL) / 4096UL;
+    case 1: return ((uint32_t)n * 1000UL) / 64UL;
+    case 2: return (uint32_t)n * 1000UL;
+    default: return (uint32_t)n * 60000UL;
+  }
+}
+
+static void printDurationMs(uint32_t ms) {
+  if (ms < 10000UL) {
+    Serial.print(ms);
+    Serial.print(F(" ms"));
+  } else {
+    Serial.print(ms / 1000UL);
+    if (ms % 1000UL) {
+      Serial.print('.');
+      uint32_t frac = ms % 1000UL;
+      Serial.print((char)('0' + frac / 100));
+      Serial.print((char)('0' + (frac / 10) % 10));
+      Serial.print((char)('0' + frac % 10));
+    }
+    Serial.print(F(" s"));
+  }
+}
+
+static bool startTimer(uint8_t td, uint8_t n, bool repeat, bool calibPulse) {
+  uint8_t control2;
+  if (!readReg(REG_CONTROL2, control2)) return false;
+  // Load with the timer stopped, clear any stale TF, set the
+  // interrupt mode, then enable.  AF/AIE are preserved.
+  if (!writeReg(REG_TIMER_CONTROL, td & 0x03)) return false;
+  if (!writeReg(REG_TIMER, n)) return false;
+  uint8_t next = (control2 & (CTRL2_AF | CTRL2_AIE)) | CTRL2_TIE |
+                 (repeat ? CTRL2_TI_TP : 0);
+  if (!writeReg(REG_CONTROL2, next)) return false;
+  if (!writeReg(REG_TIMER_CONTROL, 0x80 | (td & 0x03))) return false;
+  timerArmed = true;
+  timerRepeat = repeat;
+  timerCalibPulse = calibPulse;
+  timerPeriodMs = timerPeriodFor(td, n);
+  return true;
+}
+
+static bool stopTimer() {
+  uint8_t control2;
+  if (!readReg(REG_CONTROL2, control2)) return false;
+  // TE=0 and TD=1/60 Hz for power saving, per the data sheet.
+  if (!writeReg(REG_TIMER_CONTROL, 0x03)) return false;
+  uint8_t next = control2 & (CTRL2_AF | CTRL2_AIE); // clear TF/TIE/TI_TP
+  if (!writeReg(REG_CONTROL2, next)) return false;
+  timerArmed = false;
+  timerCalibPulse = false;
+  return true;
+}
+
+static void showTimer() {
+  uint8_t timerControl, count, control2;
+  if (!readReg(REG_TIMER_CONTROL, timerControl) ||
+      !readReg(REG_TIMER, count) ||
+      !readReg(REG_CONTROL2, control2)) {
+    i2cError();
+    return;
+  }
+  uint8_t td = timerControl & 0x03;
+  Serial.print(F("Timer: "));
+  Serial.print((timerControl & 0x80) ? F("enabled") : F("disabled"));
+  Serial.print(F(", source "));
+  Serial.print(timerSourceName(td));
+  Serial.print(F(", count remaining "));
+  Serial.print(count);
+  Serial.print(F(" ("));
+  printDurationMs(timerPeriodFor(td, count));
+  Serial.println(F(")"));
+  Serial.print(F("  TF "));
+  Serial.print((control2 & CTRL2_TF) ? F("SET") : F("clear"));
+  Serial.print(F(", TIE "));
+  Serial.print((control2 & CTRL2_TIE) ? F("on") : F("off"));
+  Serial.print(F(", /INT mode "));
+  Serial.print((control2 & CTRL2_TI_TP) ? F("pulse (TI_TP=1)")
+                                        : F("follows TF (TI_TP=0)"));
+  Serial.print(F(", /INT pin "));
+  Serial.println(digitalRead(INT_PIN) == LOW ? F("LOW (asserted)")
+                                             : F("high (idle)"));
+  if (timerArmed) {
+    Serial.print(F("  Sketch mode: "));
+    if (timerCalibPulse) Serial.println(F("1 Hz calibration pulse on /INT"));
+    else if (timerRepeat) Serial.println(F("repeating"));
+    else Serial.println(F("one-shot"));
+  }
+}
+
+static void announceTimer(const __FlashStringHelper *msg) {
+  Serial.println();
+  Serial.println(msg);
+  Serial.print(F("> "));
+}
+
+// Poll TF so expiries are announced and one-shot timers stop.
+static void pollTimer() {
+  if (!timerArmed || timerCalibPulse) return;
+  uint32_t now = millis();
+  if ((uint32_t)(now - timerLastPollMs) < 50) return;
+  timerLastPollMs = now;
+  uint8_t control2;
+  if (!readReg(REG_CONTROL2, control2)) return;
+  if (!(control2 & CTRL2_TF)) return;
+  if (timerRepeat) {
+    // Clear TF for the next period, preserving everything else.
+    uint8_t next = control2 & (CTRL2_TI_TP | CTRL2_AF | CTRL2_AIE | CTRL2_TIE);
+    writeReg(REG_CONTROL2, next);
+    if (timerPeriodMs >= 1000) {
+      announceTimer(F("*** Timer expired (repeating; /INT pulsed). "
+                      "Menu t, then off, stops it. ***"));
+    }
+  } else {
+    // One-shot: stop the reload, leave TF/TIE set so /INT stays low.
+    writeReg(REG_TIMER_CONTROL, 0x03);
+    timerArmed = false;
+    announceTimer(F("*** Timer expired (one-shot; /INT held LOW). "
+                    "Menu t, then off, releases it. ***"));
+  }
+}
+
+static bool wordEquals(const char *p, const char *word) {
+  while (*word) {
+    char a = *p++, b = *word++;
+    if (a >= 'A' && a <= 'Z') a = (char)(a - 'A' + 'a');
+    if (a != b) return false;
+  }
+  return *p == '\0' || *p == ' ' || *p == '\t';
+}
+
+// Parse "<duration> [repeat|once]", "raw <td> <n> [repeat|once]",
+// "1hz", or "off".  Durations: 500ms, 0.5, 90, 1.5m, 2h (default s).
+static void handleTimerCommand(const char *line) {
+  const char *p = line;
+  skipSpaces(p);
+  if (wordEquals(p, "off")) {
+    if (!stopTimer()) i2cError();
+    else Serial.println(F("Timer off; /INT released."));
+    return;
+  }
+  if (wordEquals(p, "1hz")) {
+    if (!startTimer(2, 1, true, true)) { i2cError(); return; }
+    Serial.println(F("1 Hz calibration pulse on /INT (module pin 4): "
+                     "15.6 ms low pulse every second. "
+                     "Scope that pin; menu t, then off, stops it."));
+    return;
+  }
+  bool repeat = true;
+  uint8_t td, n;
+  if (wordEquals(p, "raw")) {
+    p += 3;
+    long tdValue, nValue;
+    skipSpaces(p);
+    if (!parseUint(p, tdValue)) { Serial.println(F("Usage: raw <td 0-3> <n 1-255> [repeat|once]")); return; }
+    skipSpaces(p);
+    if (!parseUint(p, nValue) || tdValue > 3 || nValue < 1 || nValue > 255) {
+      Serial.println(F("Usage: raw <td 0-3> <n 1-255> [repeat|once]"));
+      return;
+    }
+    td = (uint8_t)tdValue;
+    n = (uint8_t)nValue;
+  } else {
+    long whole;
+    if (!parseUint(p, whole)) {
+      Serial.println(F("Usage: <duration> [repeat|once], raw <td> <n>, 1hz, or off. "
+                       "Durations like 500ms, 0.5, 90, 1.5m, 2h."));
+      return;
+    }
+    long fracThousandths = 0;
+    if (*p == '.') {
+      p++;
+      long scale = 100;
+      bool any = false;
+      while (*p >= '0' && *p <= '9') {
+        if (scale > 0) { fracThousandths += (*p - '0') * scale; scale /= 10; }
+        p++;
+        any = true;
+      }
+      if (!any) { Serial.println(F("Bad duration.")); return; }
+    }
+    uint32_t unitMs = 1000; // default seconds
+    if (wordEquals(p, "ms")) { unitMs = 1; p += 2; }
+    else if (*p == 's') { unitMs = 1000; p++; }
+    else if (*p == 'm') { unitMs = 60000; p++; }
+    else if (*p == 'h') { unitMs = 3600000UL; p++; }
+    uint32_t durationMs = (uint32_t)whole * unitMs +
+                          (uint32_t)fracThousandths * unitMs / 1000UL;
+    if (durationMs == 0) { Serial.println(F("Duration must be above zero.")); return; }
+    // Finest source clock whose 8-bit count can hold the duration.
+    if (durationMs <= 62) {
+      td = 0; n = (uint8_t)((durationMs * 4096UL + 500) / 1000UL);
+    } else if (durationMs <= 3984) {
+      td = 1; n = (uint8_t)((durationMs * 64UL + 500) / 1000UL);
+    } else if (durationMs <= 255000UL) {
+      td = 2; n = (uint8_t)((durationMs + 500) / 1000UL);
+    } else if (durationMs <= 15300000UL) {
+      td = 3; n = (uint8_t)((durationMs + 30000UL) / 60000UL);
+    } else {
+      Serial.println(F("Too long: the timer tops out at 255 minutes (4.25 h)."));
+      return;
+    }
+    if (n == 0) n = 1;
+  }
+  skipSpaces(p);
+  if (wordEquals(p, "once")) repeat = false;
+  else if (wordEquals(p, "repeat") || *p == '\0') repeat = true;
+  else { Serial.println(F("Say repeat or once (default repeat).")); return; }
+
+  if (!startTimer(td, n, repeat, false)) { i2cError(); return; }
+  Serial.print(F("Timer started: "));
+  printDurationMs(timerPeriodMs);
+  Serial.print(F(" period (source "));
+  Serial.print(timerSourceName(td));
+  Serial.print(F(", count "));
+  Serial.print(n);
+  Serial.print(F("), "));
+  Serial.println(repeat ? F("repeating, /INT pulses each expiry.")
+                        : F("one-shot, /INT held low at expiry."));
+}
+
+// ------------------------------------------------------------------
 // Calibrate: measure RTC drift against millis()
 //
 // Sync to a seconds-register tick, then count RTC second ticks
@@ -669,7 +927,8 @@ static void pollCalibrate() {
 // Menu
 // ------------------------------------------------------------------
 
-enum Mode : uint8_t { MODE_MENU, MODE_SET_TIME, MODE_SET_ALARM, MODE_SET_CLKOUT };
+enum Mode : uint8_t { MODE_MENU, MODE_SET_TIME, MODE_SET_ALARM, MODE_SET_CLKOUT,
+                      MODE_SET_TIMER };
 static Mode mode = MODE_MENU;
 static bool watching = false;
 static uint32_t lastWatchPrint = 0;
@@ -700,6 +959,9 @@ static void printMenu() {
   Serial.println(F("  9  Show CLKOUT"));
   Serial.println(F("  r  Dump all registers"));
   Serial.println(F("  c  Calibrate       (drift vs millis(), any key stops)"));
+  Serial.println(F("  t  Set timer       (90, 1.5m repeat, 5 once, raw, off)"));
+  Serial.println(F("  u  Show timer"));
+  Serial.println(F("  p  1 Hz pulse      (/INT calibration pulse, toggles)"));
   Serial.println(F("  ?  This menu"));
   printPrompt();
 }
@@ -709,7 +971,7 @@ static void handleMenuLine(const char *line) {
   // stray spaces do not matter.
   char cmd = line[0];
   switch (cmd) {
-    case '1': case 't': showTime(); break;
+    case '1': showTime(); break;
     case '2': case 's':
       mode = MODE_SET_TIME;
       Serial.println(F("Enter date/time as YYYY-MM-DD HH:MM:SS "
@@ -739,6 +1001,23 @@ static void handleMenuLine(const char *line) {
     case '9': showClkout(); break;
     case 'r': dumpRegisters(); break;
     case 'c': startCalibrate(); return;
+    case 't':
+      mode = MODE_SET_TIMER;
+      Serial.println(F("Enter timer: <duration> [repeat|once] "
+                       "(500ms, 0.5, 90, 1.5m, 2h), "
+                       "raw <td 0-3> <n 1-255>, 1hz, or off "
+                       "(blank cancels):"));
+      printPrompt();
+      return;
+    case 'u': showTimer(); break;
+    case 'p':
+      if (timerCalibPulse) {
+        if (!stopTimer()) i2cError();
+        else Serial.println(F("1 Hz /INT pulse off."));
+      } else {
+        handleTimerCommand("1hz");
+      }
+      break;
     case '?': case 'm': case 'h':
       clearScreen();
       printMenu();
@@ -837,6 +1116,12 @@ static void handleSetClkoutLine(const char *line) {
   printPrompt();
 }
 
+static void handleSetTimerLine(const char *line) {
+  mode = MODE_MENU;
+  if (line[0] != '\0') handleTimerCommand(line);
+  printPrompt();
+}
+
 static void handleLine(char *line) {
   // Trim leading and trailing spaces.
   while (*line == ' ' || *line == '\t') line++;
@@ -849,6 +1134,7 @@ static void handleLine(char *line) {
     case MODE_SET_TIME: handleSetTimeLine(line); break;
     case MODE_SET_ALARM: handleSetAlarmLine(line); break;
     case MODE_SET_CLKOUT: handleSetClkoutLine(line); break;
+    case MODE_SET_TIMER: handleSetTimerLine(line); break;
   }
 }
 
@@ -892,13 +1178,26 @@ void setup() {
 void loop() {
   // Watch for /INT being asserted while we sit at the menu.
   int intLevel = digitalRead(INT_PIN);
-  if (intLevel == LOW && lastIntLevel == HIGH && !watching && !calibrating) {
+  if (intLevel == LOW && lastIntLevel == HIGH && !watching && !calibrating &&
+      !timerCalibPulse) {
     // While watching, the refreshed display shows the /INT state
     // instead, so this announcement would only be cleared away.
-    Serial.println();
-    Serial.println(F("*** /INT asserted (LOW) -- alarm (or timer) fired. "
-                     "Menu 7 clears AF and releases the pin. ***"));
-    printPrompt();
+    // Timer expiries the sketch manages are announced by pollTimer();
+    // here we identify the source from AF/TF so an alarm firing
+    // during a timer run is still reported as an alarm.
+    uint8_t control2 = 0;
+    readReg(REG_CONTROL2, control2);
+    if (control2 & CTRL2_AF) {
+      Serial.println();
+      Serial.println(F("*** /INT asserted (LOW) -- alarm fired. "
+                       "Menu 7 clears AF and releases the pin. ***"));
+      printPrompt();
+    } else if ((control2 & CTRL2_TF) && !timerArmed) {
+      Serial.println();
+      Serial.println(F("*** /INT asserted (LOW) -- timer fired. "
+                       "Menu t, then off, releases the pin. ***"));
+      printPrompt();
+    }
   }
   lastIntLevel = intLevel;
 
@@ -914,6 +1213,7 @@ void loop() {
   }
 
   pollCalibrate();
+  pollTimer();
 
   // Non-blocking line input, so /INT polling above keeps running
   // while the user is typing.  Local echo is provided by the
