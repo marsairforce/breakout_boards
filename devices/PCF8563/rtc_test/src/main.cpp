@@ -1243,6 +1243,43 @@ static bool watching = false;
 static uint32_t lastWatchPrint = 0;
 static int lastIntLevel = HIGH;
 
+// The Uno's built-in LED (D13) mirrors /INT so an assertion is visible
+// without a terminal: solid while /INT is held low (alarm, one-shot
+// timer), flashing for the 1 Hz calibration pulse.  An ISR on D2
+// catches pulses too short for loop() polling to see reliably (the
+// calibration pulse is only 15.6 ms, fast timer pulses far less);
+// updateLed() then stretches each flash to about 120 ms so it is
+// actually visible.
+static volatile bool intAsserted = false;
+static volatile bool intSeen = false;
+static volatile uint32_t intAssertedAt = 0;
+static bool ledOn = false;
+
+static void intIsr()
+{
+  if (digitalRead(INT_PIN) == LOW)
+  {
+    intAsserted = true;
+    intSeen = true;
+    intAssertedAt = millis();
+  }
+  else
+  {
+    intAsserted = false;
+  }
+}
+
+static void updateLed()
+{
+  bool want = intAsserted ||
+              (intSeen && (uint32_t)(millis() - intAssertedAt) < 120);
+  if (want != ledOn)
+  {
+    ledOn = want;
+    digitalWrite(LED_BUILTIN, ledOn ? HIGH : LOW);
+  }
+}
+
 // ANSI escape: clear the screen and move the cursor home.  The
 // PlatformIO serial monitor passes these through to the terminal.
 static void clearScreen()
@@ -1547,6 +1584,15 @@ void setup()
   // pull-up is just a backstop so D2 does not float if /INT is unwired.
   pinMode(INT_PIN, INPUT_PULLUP);
   lastIntLevel = digitalRead(INT_PIN);
+  pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, LOW);
+  intAsserted = (lastIntLevel == LOW);
+  if (intAsserted)
+  {
+    intSeen = true;
+    intAssertedAt = millis();
+  }
+  attachInterrupt(digitalPinToInterrupt(INT_PIN), intIsr, CHANGE);
 
   Serial.println();
   Serial.println(F("--- PCF8563 RTC test ---"));
@@ -1578,6 +1624,8 @@ void setup()
 
 void loop()
 {
+  updateLed();
+
   // Watch for /INT being asserted while we sit at the menu.
   int intLevel = digitalRead(INT_PIN);
   if (intLevel == LOW && lastIntLevel == HIGH && !watching && !calibrating &&

@@ -78,7 +78,7 @@ PCF8563 RTC test menu
 >
 ```
 
-Type a command and press Enter. Commands that need a value prompt for it on the next line; a blank line cancels. Watch mode (`w`) clears the terminal and redraws each second, and pressing any key to stop it (or to stop calibrate mode `c`) clears the terminal and shows the menu again; `?` does the same from the menu; both use ANSI escape codes, which the PlatformIO serial monitor passes through. A terminal without ANSI support will show the escape codes as odd characters instead. While the sketch sits at the menu it also watches `/INT`, so an alarm firing is announced as it happens:
+Type a command and press Enter. Commands that need a value prompt for it on the next line; a blank line cancels. Watch mode (`w`) clears the terminal and redraws each second, and pressing any key to stop it (or to stop calibrate mode `c`) clears the terminal and shows the menu again; `?` does the same from the menu; both use ANSI escape codes, which the PlatformIO serial monitor passes through. A terminal without ANSI support will show the escape codes as odd characters instead. The Uno's built-in LED (D13) mirrors `/INT`: an interrupt on D2 catches assertions, so the LED is solid while `/INT` is held low (alarm or one-shot timer) and flashes once a second with the menu `p` calibration pulse, each flash stretched to about 120 ms so the 15.6 ms pulse is visible. While the sketch sits at the menu it also watches `/INT`, so an alarm firing is announced as it happens:
 
 ```text
 *** /INT asserted (LOW) -- alarm (or timer) fired. Menu 7 clears AF and releases the pin. ***
