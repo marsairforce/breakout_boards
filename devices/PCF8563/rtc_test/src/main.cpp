@@ -2185,8 +2185,17 @@ void loop()
     // here we identify the source from AF/TF so an alarm firing
     // during a timer run is still reported as an alarm.
     uint8_t control2 = 0;
-    readReg(REG_CONTROL2, control2);
-    if (control2 & CTRL2_AF)
+    if (!readReg(REG_CONTROL2, control2))
+    {
+      // /INT asserted but the RTC does not answer on I2C: it is
+      // running on its backup battery with VDD removed, and the
+      // alarm/timer still fired.  The pin is the whole message.
+      Serial.println();
+      Serial.println(F("*** /INT asserted (LOW) -- source unknown, "
+                       "RTC not answering on I2C (on backup battery?). ***"));
+      printPrompt();
+    }
+    else if (control2 & CTRL2_AF)
     {
       Serial.println();
       Serial.println(F("*** /INT asserted (LOW) -- alarm fired. "
