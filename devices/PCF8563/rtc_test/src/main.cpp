@@ -1141,7 +1141,7 @@ static void pollTimer()
     if (timerPeriodMs >= 1000)
     {
       announceTimer(F("*** Timer expired (repeating; /INT pulsed). "
-                      "Menu t, then off, stops it. ***"));
+                      "Timer options -> Stop timer stops it. ***"));
     }
   }
   else
@@ -1150,7 +1150,7 @@ static void pollTimer()
     writeReg(REG_TIMER_CONTROL, 0x03);
     timerArmed = false;
     announceTimer(F("*** Timer expired (one-shot; /INT held LOW). "
-                    "Menu t, then off, releases it. ***"));
+                    "Timer options -> Stop timer releases it. ***"));
   }
 }
 
@@ -1190,7 +1190,7 @@ static void handleTimerCommand(const char *line)
     }
     Serial.println(F("1 Hz calibration pulse on /INT (module pin 4): "
                      "15.6 ms low pulse every second. "
-                     "Scope that pin; menu t, then off, stops it."));
+                     "Scope that pin; Timer options -> Stop timer stops it."));
     return;
   }
   bool repeat = true;
@@ -1644,7 +1644,8 @@ static void printMenu()
     printMenuHeader(F("Timer options"));
     Serial.println(F("  1  Set timer       (90, 1.5m repeat, 5 once, raw, off)"));
     Serial.println(F("  2  Show timer"));
-    Serial.println(F("  3  1 Hz pulse      (/INT calibration pulse, toggles)"));
+    Serial.println(F("  3  Stop timer"));
+    Serial.println(F("  4  1 Hz pulse      (/INT calibration pulse, toggles)"));
     Serial.println(F("  b  Back"));
     Serial.println(F("  ?  This menu"));
     break;
@@ -1786,6 +1787,13 @@ static bool handlePageCommand(char cmd)
       showTimer();
       break;
     case '3':
+    case 'x':
+      if (!stopTimer())
+        i2cError();
+      else
+        Serial.println(F("Timer stopped; /INT released."));
+      break;
+    case '4':
     case 'p':
       toggleCalibPulse();
       break;
@@ -2189,7 +2197,7 @@ void loop()
     {
       Serial.println();
       Serial.println(F("*** /INT asserted (LOW) -- timer fired. "
-                       "Timer options, set timer off, releases the pin. ***"));
+                       "Timer options -> Stop timer releases the pin. ***"));
       printPrompt();
     }
   }

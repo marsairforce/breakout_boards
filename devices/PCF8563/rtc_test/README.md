@@ -72,7 +72,7 @@ Once the time has been set (VL clear), the current date and time are shown on th
 
 - **Time options** — show time; set the date and time; set the date only; set the time only; watch time (`w`)
 - **Alarm options** — show, set, enable, disable, clear AF
-- **Timer options** — set timer (`t`), show timer (`u`), 1 Hz pulse (`p`)
+- **Timer options** — set timer (`t`), show timer (`u`), stop timer (`x`), 1 Hz pulse (`p`)
 - **Calibrate options** — calibrate drift (`c`), 1 Hz pulse (`p`), set/show CLKOUT
 
 Type a command and press Enter. A bare Enter at any menu clears the terminal and redraws that menu (refreshing the time in the header). Commands that need a value prompt for it on the next line; a blank line there cancels. Watch mode (`w`) clears the terminal and redraws each second, and pressing any key to stop it (or to stop calibrate mode) clears the terminal and shows the submenu again; `?` does the same from the menu; both use ANSI escape codes, which is why `platformio.ini` sets `monitor_raw = yes` — without raw mode the sequences are filtered out before they reach the terminal. A terminal without ANSI support will show the escape codes as odd characters instead. The Uno's built-in LED (D13) mirrors `/INT`: an interrupt on D2 catches assertions, so the LED is solid while `/INT` is held low (alarm or one-shot timer) and flashes once a second with the 1 Hz calibration pulse, each flash stretched to about 120 ms so the 15.6 ms pulse is visible. While the sketch sits at the menu it also watches `/INT`, so an alarm firing is announced as it happens:
@@ -173,7 +173,7 @@ Cross-check with CLKOUT: **set CLKOUT** → `32768`, a 10k pull-up from chip pin
 
 ### Countdown timer (Timer options)
 
-The PCF8563 has an 8-bit countdown timer (registers `0x0E`/`0x0F`) clocked from 4096 Hz, 64 Hz, 1 Hz, or 1/60 Hz. At the end of every countdown it sets TF and reloads, so repeating is native to the chip. **Set timer** sets it, **show timer** shows its state (enabled, source clock, count remaining, TF/TIE, /INT mode and pin level), and `off` at the timer prompt stops it.
+The PCF8563 has an 8-bit countdown timer (registers `0x0E`/`0x0F`) clocked from 4096 Hz, 64 Hz, 1 Hz, or 1/60 Hz. At the end of every countdown it sets TF and reloads, so repeating is native to the chip. **Set timer** sets it, **show timer** shows its state (enabled, source clock, count remaining, TF/TIE, /INT mode and pin level), and **stop timer** stops it and releases /INT (`off` at the timer prompt does the same).
 
 At the timer prompt you can enter:
 
@@ -218,7 +218,7 @@ This is the fastest way to confirm what the menu commands actually wrote, and to
 - **"I2C error: no answer from PCF8563 at 0x51"** — check SDA/SCL are not swapped (module pin 1 is SDA to A4, pin 2 is SCL to A5), GND is common, and VDD (pin 6) actually has 5 V. The menu stays available so you can fix the wiring and retry without resetting.
 - **Time is nonsense and VL=1 every power-up** — the module has no battery backup holding it up, or the battery is flat or not reaching V_BATT. Set the date and time in Time options; if VL returns after removing VDD, the backup path is the problem, not the sketch.
 - **Alarm never fires** — check show alarm in Alarm options: at least one field must be enabled, AIE must be on for `/INT` to move, and remember the alarm fires when the time increments *into* the match, so an alarm set for the current minute is a tomorrow alarm. Also confirm the clock itself is running (watch time in Time options); a frozen clock never reaches the alarm.
-- **`/INT` is stuck low** — AF is almost certainly still set. Clear AF in Alarm options. If it immediately re-asserts, check whether a timer interrupt is also driving the pin (TF/TIE in the register dump); set timer `off` in Timer options stops the countdown timer and releases its hold on the pin.
+- **`/INT` is stuck low** — AF is almost certainly still set. Clear AF in Alarm options. If it immediately re-asserts, check whether a timer interrupt is also driving the pin (TF/TIE in the register dump); **stop timer** in Timer options stops the countdown timer and releases its hold on the pin.
 - **Nothing on CLKOUT** — it is open-drain and not on a module pin. Probe chip pin 7 with a pull-up to VDD, and confirm show CLKOUT in Calibrate options says CLKOUT is enabled at the rate you expect.
 - **Watch mode scrolls instead of clearing, or `?` does not clear** — the ANSI clear-screen sequences are being filtered. Check `monitor_raw = yes` is in `platformio.ini` (or pass `--raw` to `pio device monitor`), especially in the VS Code terminal.
 - **Typed input is invisible** — your terminal is not echoing. The PlatformIO monitor is configured with `monitor_echo = yes`; other terminals need local echo turned on.
