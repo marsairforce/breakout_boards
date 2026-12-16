@@ -70,6 +70,7 @@ PCF8563 RTC test menu
   8  Set CLKOUT      (off, 32768, 1024, 32, or 1 Hz)
   9  Show CLKOUT
   r  Dump all registers
+  c  Calibrate       (drift vs millis(), any key stops)
   ?  This menu
 >
 ```
@@ -131,6 +132,14 @@ On this module CLKOUT is not wired to a header pin, so this is for probing chip 
 At 32768 Hz the maths is friendly: a measured error of +0.33 Hz is about +10 ppm, which is roughly +0.86 seconds per day fast. In general, `ppm = (measured - 32768) / 32768 * 1e6` and `seconds per day = ppm * 0.0864`. Turn C2 a little, re-measure, and iterate; small movements make a difference.
 
 When you are done, menu 8 with `off` inhibits CLKOUT. Leaving a 32.768 kHz open-drain output toggling on an unconnected pin costs a little current and adds a little noise for no benefit, so off is the sensible resting state for a module in a project. (One related quirk: the STOP bit stops the 1024/32/1 Hz CLKOUT rates but not 32.768 kHz. The sketch only sets STOP briefly while setting the time, so this should not bite in normal use.)
+
+### Calibrate by drift measurement (c)
+
+Menu `c` measures the RTC's drift over I2C against the microcontroller's `millis()`. It syncs to the next seconds-register tick, then counts RTC second ticks against elapsed `millis()`, redrawing a status display each tick: elapsed time, tick count, drift in ppm, the equivalent crystal offset in Hz at 32.768 kHz, rate error in seconds per day, and the measurement resolution at the current run length. Any key stops it and prints a summary.
+
+The maths: `drift_ppm = (rtc_ms - real_ms) / real_ms * 1e6`, positive meaning the RTC runs fast. One second of drift over 1000 seconds (16.7 minutes) is 1000 ppm, about 32.8 Hz at the crystal. Tick detection is good to a few milliseconds, so resolution improves with run length — roughly 50 ppm after 100 s, near 1 ppm after 1000 s, finer over an hour. If the RTC runs fast, increase the trimmer capacitance (C2) to slow it; if slow, decrease it. Adjust a little, then run `c` again.
+
+**The reference is the limit, not the method.** `millis()` on an Arduino Uno or Nano runs from a ceramic resonator accurate to about ±0.5% (±5000 ppm, up to ~7 minutes a day). Calibrating against that dials the RTC to match the resonator, not true time — the display will happily converge to 0.0 ppm of the wrong answer. The same measurement against an ESP32's crystal (±10 ppm class) or an NTP-synced clock is what lets C2 be set to within a few ppm. On the Uno, menu `c` is still useful for seeing relative changes as you turn the trimmer, and for checking the RTC ticks at a sane rate, but treat the absolute ppm number as "relative to this Uno".
 
 ### Register dump (r)
 

@@ -518,6 +518,154 @@ static bool writeAlarm(const Alarm &a) {
 }
 
 // ------------------------------------------------------------------
+// Calibrate: measure RTC drift against millis()
+//
+// Sync to a seconds-register tick, then count RTC second ticks
+// against elapsed millis().  Drift in ppm is
+//   (rtc_ms - real_ms) / real_ms * 1e6
+// so 1 s of drift over 1000 s (16.7 minutes) is 1000 ppm, which is
+// 32.768 Hz at the 32.768 kHz crystal.  Resolution improves with run
+// length: tick detection is good to a few ms, so ~1000 s gets near
+// 1 ppm resolution.
+//
+// The reference is the limit, not the method.  An Uno/Nano millis()
+// runs from a ceramic resonator at about +/-0.5% (+/-5000 ppm), so
+// calibrating against one dials the RTC to match that resonator,
+// not true time.  The same measurement against an ESP32 crystal
+// (+/-10 ppm class) or an NTP-synced clock is what lets the trimmer
+// capacitor be set to within a few ppm.
+// ------------------------------------------------------------------
+
+static void clearScreen();
+
+static bool calibrating = false;
+static bool calibSynced = false;
+static int8_t calibLastSecond = -1;
+static uint32_t calibStartMs = 0;
+static uint32_t calibLastPollMs = 0;
+static uint32_t calibTicks = 0;
+
+// Print a signed fixed-point value: scaled = value * 10^decimals.
+static void printSignedScaled(int64_t scaled, uint8_t decimals) {
+  if (scaled < 0) {
+    Serial.print('-');
+    scaled = -scaled;
+  } else {
+    Serial.print('+');
+  }
+  int64_t divisor = 1;
+  for (uint8_t i = 0; i < decimals; i++) divisor *= 10;
+  Serial.print((long)(scaled / divisor));
+  if (decimals > 0) {
+    Serial.print('.');
+    int64_t frac = scaled % divisor;
+    for (int64_t place = divisor / 10; place > 0; place /= 10) {
+      Serial.print((char)('0' + (frac / place) % 10));
+    }
+  }
+}
+
+// Drift in tenths of a ppm; positive means the RTC runs fast.
+static int64_t calibDriftPpm10(uint32_t elapsedMs) {
+  int64_t diffMs = (int64_t)calibTicks * 1000 - (int64_t)elapsedMs;
+  return diffMs * 10000000LL / (int64_t)elapsedMs;
+}
+
+static void drawCalibrate(uint32_t elapsedMs) {
+  clearScreen();
+  Serial.println(F("Calibrating... press any key to stop."));
+  Serial.println(F("Reference: millis() -- only as accurate as this "
+                   "board's clock (Uno resonator ~+/-5000 ppm; "
+                   "ESP32/NTP for true ppm)."));
+  Serial.println();
+  Serial.print(F("Elapsed (millis): "));
+  Serial.print(elapsedMs / 1000);
+  Serial.println(F(" s"));
+  Serial.print(F("RTC second ticks: "));
+  Serial.println(calibTicks);
+  if (calibTicks == 0 || elapsedMs == 0) return;
+  int64_t ppm10 = calibDriftPpm10(elapsedMs);
+  Serial.print(F("Drift:            "));
+  printSignedScaled(ppm10, 1);
+  Serial.println(F(" ppm (positive = RTC fast)"));
+  Serial.print(F("Crystal offset:   "));
+  printSignedScaled(ppm10 * 32768 / 100000, 2); // Hz x100
+  Serial.println(F(" Hz at 32.768 kHz"));
+  Serial.print(F("Rate error:       "));
+  printSignedScaled(ppm10 * 864 / 10000, 1); // seconds/day x10
+  Serial.println(F(" s/day"));
+  Serial.print(F("Resolution:       ~"));
+  Serial.print(5000000UL / elapsedMs); // ~5 ms tick-detection uncertainty
+  Serial.println(F(" ppm at this run length"));
+  Serial.println();
+  if (ppm10 > 0) {
+    Serial.println(F("RTC fast: increase trimmer capacitance to slow it."));
+  } else if (ppm10 < 0) {
+    Serial.println(F("RTC slow: decrease trimmer capacitance to speed it."));
+  }
+}
+
+static void startCalibrate() {
+  calibrating = true;
+  calibSynced = false;
+  calibLastSecond = -1;
+  calibTicks = 0;
+  calibLastPollMs = 0;
+  clearScreen();
+  Serial.println(F("Calibrating... press any key to stop."));
+  Serial.println(F("Waiting for the next RTC second tick to sync..."));
+}
+
+static void stopCalibrate() {
+  calibrating = false;
+  if (!calibSynced || calibTicks == 0) {
+    Serial.println(F("Calibration stopped before a measurement "
+                     "could be made."));
+    return;
+  }
+  uint32_t elapsedMs = millis() - calibStartMs;
+  Serial.println(F("Calibration summary:"));
+  Serial.print(F("  Ran "));
+  Serial.print(elapsedMs / 1000);
+  Serial.print(F(" s (millis) for "));
+  Serial.print(calibTicks);
+  Serial.println(F(" RTC seconds."));
+  Serial.print(F("  Drift "));
+  printSignedScaled(calibDriftPpm10(elapsedMs), 1);
+  Serial.println(F(" ppm relative to millis() on this board."));
+}
+
+static void pollCalibrate() {
+  if (!calibrating) return;
+  uint32_t now = millis();
+  if ((uint32_t)(now - calibLastPollMs) < 5) return; // poll every 5 ms
+  calibLastPollMs = now;
+  uint8_t raw;
+  if (!readReg(REG_SECONDS, raw)) {
+    calibrating = false;
+    i2cError();
+    Serial.println(F("Calibration aborted."));
+    return;
+  }
+  int8_t second = (int8_t)bcdToDec(raw & 0x7F);
+  if (calibLastSecond < 0) {
+    calibLastSecond = second; // baseline; wait for it to change
+    return;
+  }
+  if (second == calibLastSecond) return;
+  calibLastSecond = second;
+  if (!calibSynced) {
+    calibSynced = true;
+    calibStartMs = now;
+    calibTicks = 0;
+    drawCalibrate(0);
+    return;
+  }
+  calibTicks++;
+  drawCalibrate(now - calibStartMs);
+}
+
+// ------------------------------------------------------------------
 // Menu
 // ------------------------------------------------------------------
 
@@ -551,6 +699,7 @@ static void printMenu() {
   Serial.println(F("  8  Set CLKOUT      (off, 32768, 1024, 32, or 1 Hz)"));
   Serial.println(F("  9  Show CLKOUT"));
   Serial.println(F("  r  Dump all registers"));
+  Serial.println(F("  c  Calibrate       (drift vs millis(), any key stops)"));
   Serial.println(F("  ?  This menu"));
   printPrompt();
 }
@@ -589,6 +738,7 @@ static void handleMenuLine(const char *line) {
       return;
     case '9': showClkout(); break;
     case 'r': dumpRegisters(); break;
+    case 'c': startCalibrate(); return;
     case '?': case 'm': case 'h':
       clearScreen();
       printMenu();
@@ -742,7 +892,7 @@ void setup() {
 void loop() {
   // Watch for /INT being asserted while we sit at the menu.
   int intLevel = digitalRead(INT_PIN);
-  if (intLevel == LOW && lastIntLevel == HIGH && !watching) {
+  if (intLevel == LOW && lastIntLevel == HIGH && !watching && !calibrating) {
     // While watching, the refreshed display shows the /INT state
     // instead, so this announcement would only be cleared away.
     Serial.println();
@@ -763,6 +913,8 @@ void loop() {
     }
   }
 
+  pollCalibrate();
+
   // Non-blocking line input, so /INT polling above keeps running
   // while the user is typing.  Local echo is provided by the
   // PlatformIO monitor (monitor_echo = yes in platformio.ini).
@@ -770,16 +922,20 @@ void loop() {
   static uint8_t len = 0;
   while (Serial.available() > 0) {
     char c = (char)Serial.read();
-    if (watching && (c == '\r' || c == '\n')) {
-      // Ignore line endings: the Enter that submitted the 'w' command
-      // arrives as CR/LF after watching has already started, and must
-      // not be mistaken for the keypress that stops the watch.
+    if ((watching || calibrating) && (c == '\r' || c == '\n')) {
+      // Ignore line endings: the Enter that submitted the 'w'/'c'
+      // command arrives as CR/LF after the mode has already started,
+      // and must not be mistaken for the keypress that stops it.
       continue;
     }
-    if (watching) {
-      watching = false;
+    if (watching || calibrating) {
       len = 0;
-      Serial.println(F("Watch stopped."));
+      if (watching) {
+        watching = false;
+        Serial.println(F("Watch stopped."));
+      } else {
+        stopCalibrate();
+      }
       printPrompt();
       // Swallow the rest of this line (usually just the Enter key).
       while (Serial.available() > 0) Serial.read();
