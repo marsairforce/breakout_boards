@@ -501,6 +501,137 @@ static void showClkout()
 // Register dump
 // ------------------------------------------------------------------
 
+static void printPadded(const char *s, uint8_t width)
+{
+  uint8_t len = 0;
+  while (s[len] != '\0')
+  {
+    Serial.print(s[len]);
+    len++;
+  }
+  while (len < width)
+  {
+    Serial.print(' ');
+    len++;
+  }
+}
+
+static void printHexByte(uint8_t v)
+{
+  Serial.print(F("0x"));
+  if (v < 0x10)
+    Serial.print('0');
+  Serial.print(v, HEX);
+}
+
+// Human-readable decoding of one register value.  r is the whole
+// register file, for the few decodings that need a neighbour (the
+// century bit for Years, the timer source clock for Timer).
+static void printDecoded(uint8_t addr, const uint8_t *r)
+{
+  uint8_t v = r[addr];
+  switch (addr)
+  {
+  case REG_CONTROL1:
+    Serial.print(F("STOP="));
+    Serial.print((v & CTRL1_STOP) ? F("1 (clock frozen)") : F("0 (running)"));
+    Serial.print(F(", TESTC="));
+    Serial.print((v & CTRL1_TESTC) ? '1' : '0');
+    if (v & 0x80)
+      Serial.print(F(", TEST1=1 (test mode!)"));
+    break;
+  case REG_CONTROL2:
+    Serial.print(F("TI_TP="));
+    Serial.print((v & CTRL2_TI_TP) ? F("1 (pulse)") : F("0 (follow TF)"));
+    Serial.print(F(", AF="));
+    Serial.print((v & CTRL2_AF) ? F("SET") : F("clear"));
+    Serial.print(F(", TF="));
+    Serial.print((v & CTRL2_TF) ? F("SET") : F("clear"));
+    Serial.print(F(", AIE="));
+    Serial.print((v & CTRL2_AIE) ? '1' : '0');
+    Serial.print(F(", TIE="));
+    Serial.print((v & CTRL2_TIE) ? '1' : '0');
+    break;
+  case REG_SECONDS:
+    Serial.print(bcdToDec(v & 0x7F));
+    Serial.print(F(" s, VL="));
+    Serial.print((v & 0x80) ? F("1 (time not guaranteed)") : F("0"));
+    break;
+  case REG_MINUTES:
+    Serial.print(bcdToDec(v & 0x7F));
+    Serial.print(F(" min"));
+    break;
+  case REG_HOURS:
+    Serial.print(bcdToDec(v & 0x3F));
+    Serial.print(F(" h"));
+    break;
+  case REG_DAYS:
+    Serial.print(F("day "));
+    Serial.print(bcdToDec(v & 0x3F));
+    break;
+  case REG_WEEKDAYS:
+    printWeekday(v & 0x07);
+    Serial.print(F(" ("));
+    Serial.print(v & 0x07);
+    Serial.print(')');
+    break;
+  case REG_MONTHS:
+  {
+    static const char *const months[12] = {
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    uint8_t month = bcdToDec(v & 0x1F);
+    if (month >= 1 && month <= 12)
+      Serial.print(months[month - 1]);
+    else
+      Serial.print(month);
+    Serial.print(F(", C="));
+    Serial.print((v & 0x80) ? F("1 (2100s)") : F("0 (2000s)"));
+    break;
+  }
+  case REG_YEARS:
+    Serial.print((uint16_t)(((r[REG_MONTHS] & 0x80) ? 2100 : 2000) +
+                            bcdToDec(v)));
+    break;
+  case REG_ALARM_MINUTE:
+  case REG_ALARM_HOUR:
+  case REG_ALARM_DAY:
+    Serial.print(bcdToDec(v & 0x7F));
+    Serial.print((v & ALARM_AE) ? F(" (ignored, AE=1)")
+                                : F(" (enabled, AE=0)"));
+    break;
+  case REG_ALARM_WEEKDAY:
+    printWeekday(v & 0x07);
+    Serial.print((v & ALARM_AE) ? F(" (ignored, AE=1)")
+                                : F(" (enabled, AE=0)"));
+    break;
+  case REG_CLKOUT:
+    Serial.print((v & CLKOUT_FE) ? F("enabled at ") : F("disabled, selection "));
+    Serial.print(clkoutFreqName(v));
+    break;
+  case REG_TIMER_CONTROL:
+  {
+    static const char *const sources[4] = {"4096 Hz", "64 Hz", "1 Hz",
+                                           "1/60 Hz"};
+    Serial.print(F("TE="));
+    Serial.print((v & 0x80) ? F("1 (counting)") : F("0 (stopped)"));
+    Serial.print(F(", source "));
+    Serial.print(sources[v & 0x03]);
+    break;
+  }
+  case REG_TIMER:
+  {
+    static const char *const sources[4] = {"4096 Hz", "64 Hz", "1 Hz",
+                                           "1/60 Hz"};
+    Serial.print(F("count "));
+    Serial.print(v);
+    Serial.print(F(" remaining, source "));
+    Serial.print(sources[r[REG_TIMER_CONTROL] & 0x03]);
+    break;
+  }
+  }
+}
+
 static void dumpRegisters()
 {
   static const char *const names[16] = {
@@ -514,18 +645,23 @@ static void dumpRegisters()
     i2cError();
     return;
   }
+  printPadded("Register", 10);
+  printPadded("Description", 19);
+  printPadded("Value", 8);
+  Serial.println(F("Decoded"));
+  printPadded("--------", 10);
+  printPadded("-----------", 19);
+  printPadded("-----", 8);
+  Serial.println(F("-------"));
   for (uint8_t i = 0; i < 16; i++)
   {
-    Serial.print(F("  0x"));
-    if (i < 16)
-      Serial.print('0');
-    Serial.print(i, HEX);
-    Serial.print(F("  0x"));
-    if (r[i] < 0x10)
-      Serial.print('0');
-    Serial.print(r[i], HEX);
-    Serial.print(F("  "));
-    Serial.println(names[i]);
+    printHexByte(i);
+    Serial.print(F("      "));
+    printPadded(names[i], 19);
+    printHexByte(r[i]);
+    Serial.print(F("    "));
+    printDecoded(i, r);
+    Serial.println();
   }
 }
 
