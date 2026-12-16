@@ -1619,7 +1619,11 @@ static void handleMenuLine(const char *line)
     printMenu();
     return;
   case '\0':
-    break; // blank line: just re-prompt
+    // Bare Enter at a menu: clear and redraw (also refreshes the
+    // time shown in the menu header).
+    clearScreen();
+    printMenu();
+    return;
   default:
     Serial.print(F("Unknown command '"));
     Serial.print(cmd);
