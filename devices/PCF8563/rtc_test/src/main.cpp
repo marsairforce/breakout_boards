@@ -104,7 +104,6 @@ static uint8_t daysInMonth(uint16_t year, uint8_t month)
   static const uint8_t days[] = {31, 28, 31, 30, 31, 30,
                                  31, 31, 30, 31, 30, 31};
   if (month < 1 || month > 12)
-    return 0;
   if (month == 2 && isLeapYear(year))
     return 29;
   return days[month - 1];
@@ -516,6 +515,20 @@ static void printPadded(const char *s, uint8_t width)
   }
 }
 
+// Right-aligned in a field of the given width (the Value column).
+static void printRightPadded(const char *s, uint8_t width)
+{
+  uint8_t len = 0;
+  while (s[len] != '\0')
+    len++;
+  while (len < width)
+  {
+    Serial.print(' ');
+    len++;
+  }
+  Serial.print(s);
+}
+
 static void printHexByte(uint8_t v)
 {
   Serial.print(F("0x"));
@@ -531,8 +544,27 @@ static void printHexByte(uint8_t v)
 // as decimal; the control/CLKOUT/timer-control registers are bit
 // fields and keep hex.  Flag bits sharing a BCD register (VL, AE, C)
 // are masked out here and reported in the Decoded column instead.
-// Returns the number of characters printed, for column padding.
-static uint8_t printValue(uint8_t addr, uint8_t v)
+// Width of the formatted value, so the column can be right-aligned.
+static uint8_t valueWidth(uint8_t addr, uint8_t v)
+{
+  switch (addr)
+  {
+  case REG_WEEKDAYS:
+  case REG_ALARM_WEEKDAY:
+    return 1;
+  case REG_TIMER:
+    return (v >= 100) ? 3 : (v >= 10) ? 2 : 1;
+  case REG_CONTROL1:
+  case REG_CONTROL2:
+  case REG_CLKOUT:
+  case REG_TIMER_CONTROL:
+    return 4; // 0xNN
+  default:
+    return 2; // BCD digits
+  }
+}
+
+static void printValue(uint8_t addr, uint8_t v)
 {
   switch (addr)
   {
@@ -540,29 +572,29 @@ static uint8_t printValue(uint8_t addr, uint8_t v)
   case REG_MINUTES:
   case REG_ALARM_MINUTE:
     print2(bcdToDec(v & 0x7F));
-    return 2;
+    break;
   case REG_HOURS:
   case REG_DAYS:
   case REG_ALARM_HOUR:
   case REG_ALARM_DAY:
     print2(bcdToDec(v & 0x3F));
-    return 2;
+    break;
   case REG_MONTHS:
     print2(bcdToDec(v & 0x1F));
-    return 2;
+    break;
   case REG_YEARS:
     print2(bcdToDec(v));
-    return 2;
+    break;
   case REG_WEEKDAYS:
   case REG_ALARM_WEEKDAY:
     Serial.print(v & 0x07);
-    return 1;
+    break;
   case REG_TIMER:
     Serial.print(v);
-    return (v >= 100) ? 3 : (v >= 10) ? 2 : 1;
+    break;
   default:
     printHexByte(v);
-    return 4;
+    break;
   }
 }
 
@@ -692,23 +724,23 @@ static void dumpRegisters()
   }
   printPadded("Register", 10);
   printPadded("Description", 22);
-  printPadded("Value", 8);
+  printRightPadded("Value", 6);
+  Serial.print(F("  "));
   Serial.println(F("Decoded"));
   printPadded("--------", 10);
   printPadded("-----------", 22);
-  printPadded("-----", 8);
+  printRightPadded("-----", 6);
+  Serial.print(F("  "));
   Serial.println(F("-------"));
   for (uint8_t i = 0; i < 16; i++)
   {
     printHexByte(i);
     Serial.print(F("      "));
     printPadded(names[i], 22);
-    uint8_t printed = printValue(i, r[i]);
-    while (printed < 8)
-    {
+    for (uint8_t pad = valueWidth(i, r[i]); pad < 6; pad++)
       Serial.print(' ');
-      printed++;
-    }
+    printValue(i, r[i]);
+    Serial.print(F("  "));
     printDecoded(i, r);
     Serial.println();
   }
