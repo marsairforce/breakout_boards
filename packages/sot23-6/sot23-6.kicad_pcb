@@ -80,9 +80,9 @@
 			(subtractmaskfromsilk no)
 			(outputformat 1)
 			(mirror no)
-			(drillshape 1)
+			(drillshape 0)
 			(scaleselection 1)
-			(outputdirectory "")
+			(outputdirectory "plot/")
 		)
 	)
 	(footprint "Package_TO_SOT_SMD:SOT-23-6"
