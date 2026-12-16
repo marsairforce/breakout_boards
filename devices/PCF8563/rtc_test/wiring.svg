@@ -5,7 +5,7 @@
   <!-- Arduino Uno -->
   <rect x="60" y="80" width="260" height="330" rx="10" fill="#e8f4f8" stroke="#007a87" stroke-width="2"/>
   <text x="190" y="112" text-anchor="middle" font-size="19" font-weight="bold" fill="#111111">Arduino Uno</text>
-  <text x="190" y="398" text-anchor="middle" font-size="13" fill="#444444">USB: power + serial menu, 9600 baud</text>
+  <text x="190" y="398" text-anchor="middle" font-size="13" fill="#444444">USB: power + serial menu, 115200 baud</text>
 
   <!-- Optional coin cell -->
   <rect x="60" y="440" width="260" height="76" rx="10" fill="#f4f4f4" stroke="#666666" stroke-width="1.5" stroke-dasharray="7 5"/>

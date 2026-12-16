@@ -1641,46 +1641,39 @@ void loop()
     if (watching || calibrating)
     {
       len = 0;
+      // Land back on a clean menu rather than a stale status display.
+      clearScreen();
       if (watching)
       {
-        // Land back on a clean menu rather than a stale status display.
-        clearScreen();
-        if (watching)
-        {
-          watching = false;
-          Serial.println(F("Watch stopped."));
-        }
-        else
-        {
-          stopCalibrate();
-        }
-        else
-        {
-          stopCalibrate(); // summary stays visible above the menu
-        }
-        printMenu();
-        // Swallow the rest of this line (usually just the Enter key).
-        while (Serial.available() > 0)
-          Serial.read();
-        break;
+        watching = false;
       }
-      if (c == '\r' || c == '\n')
+      else
       {
-        if (c == '\n' && len == 0)
-          continue; // second half of CRLF
-        line[len] = '\0';
-        len = 0;
-        Serial.println();
-        handleLine(line);
+        stopCalibrate(); // summary stays visible above the menu
       }
-      else if (c == 0x08 || c == 0x7F)
-      { // backspace / delete
-        if (len > 0)
-          len--;
-      }
-      else if (len < sizeof(line) - 1)
-      {
-        line[len++] = c;
-      }
+      printMenu();
+      // Swallow the rest of this line (usually just the Enter key).
+      while (Serial.available() > 0)
+        Serial.read();
+      break;
+    }
+    if (c == '\r' || c == '\n')
+    {
+      if (c == '\n' && len == 0)
+        continue; // second half of CRLF
+      line[len] = '\0';
+      len = 0;
+      Serial.println();
+      handleLine(line);
+    }
+    else if (c == 0x08 || c == 0x7F)
+    { // backspace / delete
+      if (len > 0)
+        len--;
+    }
+    else if (len < sizeof(line) - 1)
+    {
+      line[len++] = c;
+    }
     }
   }

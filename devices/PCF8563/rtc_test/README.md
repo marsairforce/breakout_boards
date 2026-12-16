@@ -48,10 +48,10 @@ From this folder:
 ```sh
 pio run              # build
 pio run -t upload    # upload to the Uno
-pio device monitor   # serial menu, 9600 baud
+pio device monitor   # serial menu, 115200 baud
 ```
 
-Or open this folder in VS Code with the PlatformIO extension and use its build / upload / monitor buttons. `platformio.ini` sets `monitor_speed = 9600` and `monitor_echo = yes`, so what you type is echoed back in the terminal. If you use a different serial terminal, set it to 9600 baud and turn local echo on.
+Or open this folder in VS Code with the PlatformIO extension and use its build / upload / monitor buttons. `platformio.ini` sets `monitor_speed = 115200` and `monitor_echo = yes`, so what you type is echoed back in the terminal. If you use a different serial terminal, set it to 115200 baud and turn local echo on.
 
 ## The menu
 
