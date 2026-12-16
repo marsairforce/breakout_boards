@@ -45,35 +45,36 @@ static const uint8_t RTC_ADDR = 0x51; // 7-bit I2C address (A2h write / A3h read
 static const uint8_t INT_PIN = 2;     // Uno D2 <- module pin 4 (/INT)
 
 // Register addresses (data sheet Table 4)
-enum Reg : uint8_t {
+enum Reg : uint8_t
+{
   REG_CONTROL1 = 0x00, // TEST1 | N | STOP | N | TESTC | N | N | N
   REG_CONTROL2 = 0x01, // N | N | N | TI_TP | AF | TF | AIE | TIE
-  REG_SECONDS  = 0x02, // VL | seconds (BCD)
-  REG_MINUTES  = 0x03,
-  REG_HOURS    = 0x04,
-  REG_DAYS     = 0x05,
-  REG_WEEKDAYS = 0x06, // 0 = Sunday .. 6 = Saturday (Table 14)
-  REG_MONTHS   = 0x07, // C (century) | months (BCD)
-  REG_YEARS    = 0x08, // years 00-99 (BCD)
-  REG_ALARM_MINUTE  = 0x09, // AE_M | minute alarm (BCD)
-  REG_ALARM_HOUR    = 0x0A, // AE_H | hour alarm (BCD)
-  REG_ALARM_DAY     = 0x0B, // AE_D | day alarm (BCD)
+  REG_SECONDS = 0x02,  // VL | seconds (BCD)
+  REG_MINUTES = 0x03,
+  REG_HOURS = 0x04,
+  REG_DAYS = 0x05,
+  REG_WEEKDAYS = 0x06,      // 0 = Sunday .. 6 = Saturday (Table 14)
+  REG_MONTHS = 0x07,        // C (century) | months (BCD)
+  REG_YEARS = 0x08,         // years 00-99 (BCD)
+  REG_ALARM_MINUTE = 0x09,  // AE_M | minute alarm (BCD)
+  REG_ALARM_HOUR = 0x0A,    // AE_H | hour alarm (BCD)
+  REG_ALARM_DAY = 0x0B,     // AE_D | day alarm (BCD)
   REG_ALARM_WEEKDAY = 0x0C, // AE_W | weekday alarm
-  REG_CLKOUT   = 0x0D, // FE | ... | FD[1:0]
+  REG_CLKOUT = 0x0D,        // FE | ... | FD[1:0]
   REG_TIMER_CONTROL = 0x0E,
-  REG_TIMER    = 0x0F,
+  REG_TIMER = 0x0F,
 };
 
 // Control_status_1 bits
-static const uint8_t CTRL1_STOP  = 0x20; // bit 5: freeze the divider chain
+static const uint8_t CTRL1_STOP = 0x20;  // bit 5: freeze the divider chain
 static const uint8_t CTRL1_TESTC = 0x08; // bit 3: POR override; 0 = normal
 
 // Control_status_2 bits
 static const uint8_t CTRL2_TI_TP = 0x10; // bit 4: 1 = /INT pulses, 0 = follows TF
-static const uint8_t CTRL2_AF  = 0x08; // bit 3: alarm flag
-static const uint8_t CTRL2_TF  = 0x04; // bit 2: timer flag
-static const uint8_t CTRL2_AIE = 0x02; // bit 1: alarm interrupt enable
-static const uint8_t CTRL2_TIE = 0x01; // bit 0: timer interrupt enable
+static const uint8_t CTRL2_AF = 0x08;    // bit 3: alarm flag
+static const uint8_t CTRL2_TF = 0x04;    // bit 2: timer flag
+static const uint8_t CTRL2_AIE = 0x02;   // bit 1: alarm interrupt enable
+static const uint8_t CTRL2_TIE = 0x01;   // bit 0: timer interrupt enable
 
 // Alarm / CLKOUT bits
 static const uint8_t ALARM_AE = 0x80;  // AE_x: 1 = field ignored (see above)
@@ -83,50 +84,79 @@ static const uint8_t CLKOUT_FE = 0x80; // bit 7: CLKOUT output enable
 // Small helpers
 // ------------------------------------------------------------------
 
-static uint8_t bcdToDec(uint8_t bcd) {
+static uint8_t bcdToDec(uint8_t bcd)
+{
   return (uint8_t)(((bcd >> 4) * 10) + (bcd & 0x0F));
 }
 
-static uint8_t decToBcd(uint8_t dec) {
+static uint8_t decToBcd(uint8_t dec)
+{
   return (uint8_t)(((dec / 10) << 4) | (dec % 10));
 }
 
-static bool isLeapYear(uint16_t year) {
+static bool isLeapYear(uint16_t year)
+{
   return (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
 }
 
-static uint8_t daysInMonth(uint16_t year, uint8_t month) {
+static uint8_t daysInMonth(uint16_t year, uint8_t month)
+{
   static const uint8_t days[] = {31, 28, 31, 30, 31, 30,
                                  31, 31, 30, 31, 30, 31};
-  if (month < 1 || month > 12) return 0;
-  if (month == 2 && isLeapYear(year)) return 29;
+  if (month < 1 || month > 12)
+    return 0;
+  if (month == 2 && isLeapYear(year))
+    return 29;
   return days[month - 1];
 }
 
 // 0 = Sunday .. 6 = Saturday, matching data sheet Table 14.
 // Sakamoto's algorithm; valid for the 2000-2099 range we accept.
-static uint8_t weekdayFor(uint16_t year, uint8_t month, uint8_t day) {
+static uint8_t weekdayFor(uint16_t year, uint8_t month, uint8_t day)
+{
   static const uint8_t t[] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};
-  if (month < 3) year -= 1;
+  if (month < 3)
+    year -= 1;
   return (uint8_t)((year + year / 4 - year / 100 + year / 400 +
-                    t[month - 1] + day) % 7);
+                    t[month - 1] + day) %
+                   7);
 }
 
-static void printWeekday(uint8_t weekday) {
-  switch (weekday) {
-    case 0: Serial.print(F("Sun")); break;
-    case 1: Serial.print(F("Mon")); break;
-    case 2: Serial.print(F("Tue")); break;
-    case 3: Serial.print(F("Wed")); break;
-    case 4: Serial.print(F("Thu")); break;
-    case 5: Serial.print(F("Fri")); break;
-    case 6: Serial.print(F("Sat")); break;
-    default: Serial.print(F("???")); break;
+static void printWeekday(uint8_t weekday)
+{
+  switch (weekday)
+  {
+  case 0:
+    Serial.print(F("Sun"));
+    break;
+  case 1:
+    Serial.print(F("Mon"));
+    break;
+  case 2:
+    Serial.print(F("Tue"));
+    break;
+  case 3:
+    Serial.print(F("Wed"));
+    break;
+  case 4:
+    Serial.print(F("Thu"));
+    break;
+  case 5:
+    Serial.print(F("Fri"));
+    break;
+  case 6:
+    Serial.print(F("Sat"));
+    break;
+  default:
+    Serial.print(F("???"));
+    break;
   }
 }
 
-static void print2(uint8_t value) { // zero-padded two digits
-  if (value < 10) Serial.print('0');
+static void print2(uint8_t value)
+{ // zero-padded two digits
+  if (value < 10)
+    Serial.print('0');
   Serial.print(value);
 }
 
@@ -138,31 +168,40 @@ static void print2(uint8_t value) { // zero-padded two digits
 // registers this matters: the data sheet (section 8.5) says seconds
 // through years must be read/written in a single access, otherwise a
 // rollover between accesses can give a torn date/time.
-static bool readRegs(uint8_t reg, uint8_t *buf, uint8_t count) {
+static bool readRegs(uint8_t reg, uint8_t *buf, uint8_t count)
+{
   Wire.beginTransmission(RTC_ADDR);
   Wire.write(reg);
-  if (Wire.endTransmission(false) != 0) return false; // repeated START
-  if (Wire.requestFrom(RTC_ADDR, count) != count) return false;
-  for (uint8_t i = 0; i < count; i++) buf[i] = (uint8_t)Wire.read();
+  if (Wire.endTransmission(false) != 0)
+    return false; // repeated START
+  if (Wire.requestFrom(RTC_ADDR, count) != count)
+    return false;
+  for (uint8_t i = 0; i < count; i++)
+    buf[i] = (uint8_t)Wire.read();
   return true;
 }
 
-static bool writeRegs(uint8_t reg, const uint8_t *buf, uint8_t count) {
+static bool writeRegs(uint8_t reg, const uint8_t *buf, uint8_t count)
+{
   Wire.beginTransmission(RTC_ADDR);
   Wire.write(reg);
-  for (uint8_t i = 0; i < count; i++) Wire.write(buf[i]);
+  for (uint8_t i = 0; i < count; i++)
+    Wire.write(buf[i]);
   return Wire.endTransmission() == 0;
 }
 
-static bool readReg(uint8_t reg, uint8_t &value) {
+static bool readReg(uint8_t reg, uint8_t &value)
+{
   return readRegs(reg, &value, 1);
 }
 
-static bool writeReg(uint8_t reg, uint8_t value) {
+static bool writeReg(uint8_t reg, uint8_t value)
+{
   return writeRegs(reg, &value, 1);
 }
 
-static void i2cError() {
+static void i2cError()
+{
   Serial.println(F("I2C error: no answer from PCF8563 at 0x51."));
   Serial.println(F("Check SDA->A4, SCL->A5, GND, and VDD->5V (module pin 6)."));
 }
@@ -171,15 +210,18 @@ static void i2cError() {
 // Time
 // ------------------------------------------------------------------
 
-struct DateTime {
+struct DateTime
+{
   uint16_t year; // 2000-2099 (century bit C = 0, our convention)
   uint8_t month, day, weekday, hour, minute, second;
   bool vl; // voltage-low: clock contents not guaranteed
 };
 
-static bool readTime(DateTime &now) {
+static bool readTime(DateTime &now)
+{
   uint8_t r[7];
-  if (!readRegs(REG_SECONDS, r, sizeof(r))) return false;
+  if (!readRegs(REG_SECONDS, r, sizeof(r)))
+    return false;
   now.vl = (r[0] & 0x80) != 0;
   now.second = bcdToDec(r[0] & 0x7F);
   now.minute = bcdToDec(r[1] & 0x7F);
@@ -193,42 +235,55 @@ static bool readTime(DateTime &now) {
   return true;
 }
 
-static void printTime(const DateTime &now) {
+static void printTime(const DateTime &now)
+{
   Serial.print(now.year);
-  Serial.print('-'); print2(now.month);
-  Serial.print('-'); print2(now.day);
+  Serial.print('-');
+  print2(now.month);
+  Serial.print('-');
+  print2(now.day);
   Serial.print(' ');
   printWeekday(now.weekday);
   Serial.print(' ');
   print2(now.hour);
-  Serial.print(':'); print2(now.minute);
-  Serial.print(':'); print2(now.second);
-  if (now.vl) {
+  Serial.print(':');
+  print2(now.minute);
+  Serial.print(':');
+  print2(now.second);
+  if (now.vl)
+  {
     Serial.print(F("  [VL=1: time not guaranteed, please set it]"));
   }
   Serial.println();
 }
 
-static void showTime() {
+static void showTime()
+{
   DateTime now;
-  if (!readTime(now)) { i2cError(); return; }
+  if (!readTime(now))
+  {
+    i2cError();
+    return;
+  }
   printTime(now);
 }
 
 // Set the clock.  STOP freezes the divider chain while we write, so the
 // first 1 Hz tick lands a known ~0.5 s after STOP is released (data
 // sheet Table 26).  Writing the seconds register also clears VL.
-static bool setTime(const DateTime &t) {
+static bool setTime(const DateTime &t)
+{
   uint8_t r[7];
-  r[0] = decToBcd(t.second);            // VL bit written as 0
+  r[0] = decToBcd(t.second); // VL bit written as 0
   r[1] = decToBcd(t.minute);
   r[2] = decToBcd(t.hour);
   r[3] = decToBcd(t.day);
   r[4] = t.weekday & 0x07;
-  r[5] = decToBcd(t.month);             // century bit C = 0 (2000s)
+  r[5] = decToBcd(t.month); // century bit C = 0 (2000s)
   r[6] = decToBcd((uint8_t)(t.year - 2000));
 
-  if (!writeReg(REG_CONTROL1, CTRL1_STOP)) return false;
+  if (!writeReg(REG_CONTROL1, CTRL1_STOP))
+    return false;
   bool ok = writeRegs(REG_SECONDS, r, sizeof(r));
   // Release STOP and clear TESTC (normal operation, no POR override).
   ok = writeReg(REG_CONTROL1, 0x00) && ok;
@@ -239,52 +294,75 @@ static bool setTime(const DateTime &t) {
 // Alarm
 // ------------------------------------------------------------------
 
-struct Alarm {
+struct Alarm
+{
   uint8_t minute, hour, day, weekday;
   bool minuteEn, hourEn, dayEn, weekdayEn; // AE_x == 0
 };
 
-static bool readAlarm(Alarm &a, uint8_t &control2) {
+static bool readAlarm(Alarm &a, uint8_t &control2)
+{
   uint8_t r[4];
-  if (!readRegs(REG_ALARM_MINUTE, r, sizeof(r))) return false;
-  if (!readReg(REG_CONTROL2, control2)) return false;
-  a.minute = bcdToDec(r[0] & 0x7F); a.minuteEn = !(r[0] & ALARM_AE);
-  a.hour = bcdToDec(r[1] & 0x3F);   a.hourEn = !(r[1] & ALARM_AE);
-  a.day = bcdToDec(r[2] & 0x3F);    a.dayEn = !(r[2] & ALARM_AE);
-  a.weekday = r[3] & 0x07;          a.weekdayEn = !(r[3] & ALARM_AE);
+  if (!readRegs(REG_ALARM_MINUTE, r, sizeof(r)))
+    return false;
+  if (!readReg(REG_CONTROL2, control2))
+    return false;
+  a.minute = bcdToDec(r[0] & 0x7F);
+  a.minuteEn = !(r[0] & ALARM_AE);
+  a.hour = bcdToDec(r[1] & 0x3F);
+  a.hourEn = !(r[1] & ALARM_AE);
+  a.day = bcdToDec(r[2] & 0x3F);
+  a.dayEn = !(r[2] & ALARM_AE);
+  a.weekday = r[3] & 0x07;
+  a.weekdayEn = !(r[3] & ALARM_AE);
   return true;
 }
 
-static bool anyAlarmFieldEnabled(const Alarm &a) {
+static bool anyAlarmFieldEnabled(const Alarm &a)
+{
   return a.minuteEn || a.hourEn || a.dayEn || a.weekdayEn;
 }
 
 static void printAlarmField(const __FlashStringHelper *name, bool enabled,
-                            uint8_t value, bool isWeekday) {
+                            uint8_t value, bool isWeekday)
+{
   Serial.print(F("  "));
   Serial.print(name);
   Serial.print(F(": "));
-  if (!enabled) {
+  if (!enabled)
+  {
     Serial.println(F("ignored (AE=1)"));
-  } else if (isWeekday) {
+  }
+  else if (isWeekday)
+  {
     printWeekday(value);
     Serial.print(F(" ("));
     Serial.print(value);
     Serial.println(F(")"));
-  } else {
+  }
+  else
+  {
     print2(value);
     Serial.println();
   }
 }
 
-static void showAlarm() {
+static void showAlarm()
+{
   Alarm a;
   uint8_t control2;
-  if (!readAlarm(a, control2)) { i2cError(); return; }
+  if (!readAlarm(a, control2))
+  {
+    i2cError();
+    return;
+  }
 
-  if (!anyAlarmFieldEnabled(a)) {
+  if (!anyAlarmFieldEnabled(a))
+  {
     Serial.println(F("Alarm: no fields enabled, so it can never match."));
-  } else {
+  }
+  else
+  {
     Serial.println(F("Alarm matches when all enabled fields match:"));
   }
   printAlarmField(F("minute "), a.minuteEn, a.minute, false);
@@ -305,47 +383,72 @@ static void showAlarm() {
 // Read-modify-write Control_status_2.  AF/TF are preserved by writing
 // back the value just read (writing 1 = leave unchanged, writing 0 to
 // an already-clear flag is harmless), unless clearAf is requested.
-static bool updateControl2(bool clearAf, int8_t aie) { // aie: -1 keep, 0/1 set
+static bool updateControl2(bool clearAf, int8_t aie)
+{ // aie: -1 keep, 0/1 set
   uint8_t control2;
-  if (!readReg(REG_CONTROL2, control2)) return false;
+  if (!readReg(REG_CONTROL2, control2))
+    return false;
   uint8_t next = control2 & (CTRL2_AF | CTRL2_TF | CTRL2_AIE | CTRL2_TIE);
   // TI_TP (bit 4) is preserved too, in case the timer is in use.
   next |= control2 & CTRL2_TI_TP;
-  if (clearAf) next &= (uint8_t)~CTRL2_AF;
-  if (aie == 0) next &= (uint8_t)~CTRL2_AIE;
-  if (aie == 1) next |= CTRL2_AIE;
+  if (clearAf)
+    next &= (uint8_t)~CTRL2_AF;
+  if (aie == 0)
+    next &= (uint8_t)~CTRL2_AIE;
+  if (aie == 1)
+    next |= CTRL2_AIE;
   return writeReg(REG_CONTROL2, next);
 }
 
-static void enableAlarm() {
+static void enableAlarm()
+{
   Alarm a;
   uint8_t control2;
-  if (!readAlarm(a, control2)) { i2cError(); return; }
-  if (!anyAlarmFieldEnabled(a)) {
+  if (!readAlarm(a, control2))
+  {
+    i2cError();
+    return;
+  }
+  if (!anyAlarmFieldEnabled(a))
+  {
     Serial.println(F("Nothing to enable: no alarm fields are set. "
                      "Use menu 4 to set an alarm first."));
     return;
   }
   // Clear any stale AF first, then let AF drive /INT.
-  if (!updateControl2(true, 1)) { i2cError(); return; }
+  if (!updateControl2(true, 1))
+  {
+    i2cError();
+    return;
+  }
   Serial.println(F("Alarm enabled: AF cleared, AIE=1 (/INT will go low "
                    "on a match)."));
   showAlarm();
 }
 
-static void disableAlarm() {
+static void disableAlarm()
+{
   // AIE=0 stops /INT being driven and clearing AF releases the pin if
   // it is currently asserted.  The alarm registers are left alone, so
   // menu 5 can re-enable the same alarm.  (AF will still be set
   // internally on a match; it just will not reach the pin.)
-  if (!updateControl2(true, 0)) { i2cError(); return; }
+  if (!updateControl2(true, 0))
+  {
+    i2cError();
+    return;
+  }
   Serial.println(F("Alarm interrupt disabled: AIE=0, AF cleared. "
                    "Alarm setting kept."));
   showAlarm();
 }
 
-static void clearAlarmFlag() {
-  if (!updateControl2(true, -1)) { i2cError(); return; }
+static void clearAlarmFlag()
+{
+  if (!updateControl2(true, -1))
+  {
+    i2cError();
+    return;
+  }
   Serial.println(F("AF cleared. /INT should be high again (unless the "
                    "timer flag is also driving it)."));
   showAlarm();
@@ -355,23 +458,37 @@ static void clearAlarmFlag() {
 // CLKOUT
 // ------------------------------------------------------------------
 
-static const __FlashStringHelper *clkoutFreqName(uint8_t fd) {
-  switch (fd & 0x03) { // FD[1:0], data sheet Table 22
-    case 0: return F("32768 Hz");
-    case 1: return F("1024 Hz");
-    case 2: return F("32 Hz");
-    default: return F("1 Hz");
+static const __FlashStringHelper *clkoutFreqName(uint8_t fd)
+{
+  switch (fd & 0x03)
+  { // FD[1:0], data sheet Table 22
+  case 0:
+    return F("32768 Hz");
+  case 1:
+    return F("1024 Hz");
+  case 2:
+    return F("32 Hz");
+  default:
+    return F("1 Hz");
   }
 }
 
-static void showClkout() {
+static void showClkout()
+{
   uint8_t reg;
-  if (!readReg(REG_CLKOUT, reg)) { i2cError(); return; }
+  if (!readReg(REG_CLKOUT, reg))
+  {
+    i2cError();
+    return;
+  }
   Serial.print(F("CLKOUT: "));
-  if (reg & CLKOUT_FE) {
+  if (reg & CLKOUT_FE)
+  {
     Serial.print(F("enabled (FE=1) at "));
     Serial.println(clkoutFreqName(reg));
-  } else {
+  }
+  else
+  {
     Serial.print(F("disabled (FE=0), frequency selection "));
     Serial.println(clkoutFreqName(reg));
   }
@@ -383,20 +500,28 @@ static void showClkout() {
 // Register dump
 // ------------------------------------------------------------------
 
-static void dumpRegisters() {
+static void dumpRegisters()
+{
   static const char *const names[16] = {
       "Control_status_1", "Control_status_2", "VL_seconds", "Minutes",
-      "Hours",            "Days",             "Weekdays",   "Century_months",
-      "Years",            "Minute_alarm",     "Hour_alarm", "Day_alarm",
-      "Weekday_alarm",    "CLKOUT_control",   "Timer_control", "Timer"};
+      "Hours", "Days", "Weekdays", "Century_months",
+      "Years", "Minute_alarm", "Hour_alarm", "Day_alarm",
+      "Weekday_alarm", "CLKOUT_control", "Timer_control", "Timer"};
   uint8_t r[16];
-  if (!readRegs(0x00, r, sizeof(r))) { i2cError(); return; }
-  for (uint8_t i = 0; i < 16; i++) {
+  if (!readRegs(0x00, r, sizeof(r)))
+  {
+    i2cError();
+    return;
+  }
+  for (uint8_t i = 0; i < 16; i++)
+  {
     Serial.print(F("  0x"));
-    if (i < 16) Serial.print('0');
+    if (i < 16)
+      Serial.print('0');
     Serial.print(i, HEX);
     Serial.print(F("  0x"));
-    if (r[i] < 0x10) Serial.print('0');
+    if (r[i] < 0x10)
+      Serial.print('0');
     Serial.print(r[i], HEX);
     Serial.print(F("  "));
     Serial.println(names[i]);
@@ -409,39 +534,56 @@ static void dumpRegisters() {
 
 // Parse an unsigned decimal integer at *p, advancing *p past it.
 // Returns false if there is no digit at *p.
-static bool parseUint(const char *&p, long &value) {
-  if (*p < '0' || *p > '9') return false;
+static bool parseUint(const char *&p, long &value)
+{
+  if (*p < '0' || *p > '9')
+    return false;
   value = 0;
-  while (*p >= '0' && *p <= '9') {
+  while (*p >= '0' && *p <= '9')
+  {
     value = value * 10 + (*p - '0');
     p++;
   }
   return true;
 }
 
-static void skipSpaces(const char *&p) {
-  while (*p == ' ' || *p == '\t') p++;
+static void skipSpaces(const char *&p)
+{
+  while (*p == ' ' || *p == '\t')
+    p++;
 }
 
 // "2026-12-16 10:37:00" -- weekday is worked out from the date.
-static bool parseDateTime(const char *line, DateTime &t) {
+static bool parseDateTime(const char *line, DateTime &t)
+{
   const char *p = line;
   long year, month, day, hour, minute, second;
   skipSpaces(p);
-  if (!parseUint(p, year) || *p++ != '-') return false;
-  if (!parseUint(p, month) || *p++ != '-') return false;
-  if (!parseUint(p, day)) return false;
+  if (!parseUint(p, year) || *p++ != '-')
+    return false;
+  if (!parseUint(p, month) || *p++ != '-')
+    return false;
+  if (!parseUint(p, day))
+    return false;
   skipSpaces(p);
-  if (!parseUint(p, hour) || *p++ != ':') return false;
-  if (!parseUint(p, minute) || *p++ != ':') return false;
-  if (!parseUint(p, second)) return false;
+  if (!parseUint(p, hour) || *p++ != ':')
+    return false;
+  if (!parseUint(p, minute) || *p++ != ':')
+    return false;
+  if (!parseUint(p, second))
+    return false;
   skipSpaces(p);
-  if (*p != '\0') return false;
+  if (*p != '\0')
+    return false;
 
-  if (year < 2000 || year > 2099) return false;
-  if (month < 1 || month > 12) return false;
-  if (day < 1 || day > daysInMonth((uint16_t)year, (uint8_t)month)) return false;
-  if (hour > 23 || minute > 59 || second > 59) return false;
+  if (year < 2000 || year > 2099)
+    return false;
+  if (month < 1 || month > 12)
+    return false;
+  if (day < 1 || day > daysInMonth((uint16_t)year, (uint8_t)month))
+    return false;
+  if (hour > 23 || minute > 59 || second > 59)
+    return false;
 
   t.year = (uint16_t)year;
   t.month = (uint8_t)month;
@@ -455,9 +597,11 @@ static bool parseDateTime(const char *line, DateTime &t) {
 }
 
 // One alarm field token: a number, or '*' / '-' for "ignore this field".
-static bool parseAlarmField(const char *&p, long &value, bool &enabled) {
+static bool parseAlarmField(const char *&p, long &value, bool &enabled)
+{
   skipSpaces(p);
-  if (*p == '*' || *p == '-') {
+  if (*p == '*' || *p == '-')
+  {
     p++;
     enabled = false;
     value = 0;
@@ -472,11 +616,13 @@ static bool parseAlarmField(const char *&p, long &value, bool &enabled) {
 // "07:30 * 1"        on Mondays (0=Sun .. 6=Sat)
 // "07:30 15 1"       both day and weekday must match
 // "off"              disable every alarm field and the interrupt
-static bool parseAlarm(const char *line, Alarm &a, bool &off) {
+static bool parseAlarm(const char *line, Alarm &a, bool &off)
+{
   const char *p = line;
   skipSpaces(p);
   off = false;
-  if (strcmp(p, "off") == 0) {
+  if (strcmp(p, "off") == 0)
+  {
     off = true;
     a.minuteEn = a.hourEn = a.dayEn = a.weekdayEn = false;
     a.minute = a.hour = a.day = a.weekday = 0;
@@ -485,31 +631,46 @@ static bool parseAlarm(const char *line, Alarm &a, bool &off) {
 
   long hour, minute, day = 0, weekday = 0;
   bool dayEn = false, weekdayEn = false;
-  if (!parseUint(p, hour) || *p++ != ':') return false;
-  if (!parseUint(p, minute)) return false;
+  if (!parseUint(p, hour) || *p++ != ':')
+    return false;
+  if (!parseUint(p, minute))
+    return false;
   skipSpaces(p);
-  if (*p != '\0') {
-    if (!parseAlarmField(p, day, dayEn)) return false;
+  if (*p != '\0')
+  {
+    if (!parseAlarmField(p, day, dayEn))
+      return false;
     skipSpaces(p);
-    if (*p != '\0') {
-      if (!parseAlarmField(p, weekday, weekdayEn)) return false;
+    if (*p != '\0')
+    {
+      if (!parseAlarmField(p, weekday, weekdayEn))
+        return false;
       skipSpaces(p);
-      if (*p != '\0') return false;
+      if (*p != '\0')
+        return false;
     }
   }
 
-  if (hour > 23 || minute > 59) return false;
-  if (dayEn && (day < 1 || day > 31)) return false;
-  if (weekdayEn && weekday > 6) return false;
+  if (hour > 23 || minute > 59)
+    return false;
+  if (dayEn && (day < 1 || day > 31))
+    return false;
+  if (weekdayEn && weekday > 6)
+    return false;
 
-  a.hour = (uint8_t)hour;     a.hourEn = true;
-  a.minute = (uint8_t)minute; a.minuteEn = true;
-  a.day = (uint8_t)day;       a.dayEn = dayEn;
-  a.weekday = (uint8_t)weekday; a.weekdayEn = weekdayEn;
+  a.hour = (uint8_t)hour;
+  a.hourEn = true;
+  a.minute = (uint8_t)minute;
+  a.minuteEn = true;
+  a.day = (uint8_t)day;
+  a.dayEn = dayEn;
+  a.weekday = (uint8_t)weekday;
+  a.weekdayEn = weekdayEn;
   return true;
 }
 
-static bool writeAlarm(const Alarm &a) {
+static bool writeAlarm(const Alarm &a)
+{
   uint8_t r[4];
   r[0] = decToBcd(a.minute) | (a.minuteEn ? 0 : ALARM_AE);
   r[1] = decToBcd(a.hour) | (a.hourEn ? 0 : ALARM_AE);
@@ -537,37 +698,54 @@ static bool writeAlarm(const Alarm &a) {
 // scope without probing the crystal pins or CLKOUT.
 // ------------------------------------------------------------------
 
-static bool timerArmed = false;     // sketch is managing a running timer
+static bool timerArmed = false; // sketch is managing a running timer
 static bool timerRepeat = true;
 static bool timerCalibPulse = false;
 static uint32_t timerPeriodMs = 0;
 static uint32_t timerLastPollMs = 0;
 
-static const char *timerSourceName(uint8_t td) {
-  switch (td & 0x03) {
-    case 0: return "4096 Hz";
-    case 1: return "64 Hz";
-    case 2: return "1 Hz";
-    default: return "1/60 Hz";
+static const char *timerSourceName(uint8_t td)
+{
+  switch (td & 0x03)
+  {
+  case 0:
+    return "4096 Hz";
+  case 1:
+    return "64 Hz";
+  case 2:
+    return "1 Hz";
+  default:
+    return "1/60 Hz";
   }
 }
 
-static uint32_t timerPeriodFor(uint8_t td, uint8_t n) {
-  switch (td & 0x03) {
-    case 0: return ((uint32_t)n * 1000UL) / 4096UL;
-    case 1: return ((uint32_t)n * 1000UL) / 64UL;
-    case 2: return (uint32_t)n * 1000UL;
-    default: return (uint32_t)n * 60000UL;
+static uint32_t timerPeriodFor(uint8_t td, uint8_t n)
+{
+  switch (td & 0x03)
+  {
+  case 0:
+    return ((uint32_t)n * 1000UL) / 4096UL;
+  case 1:
+    return ((uint32_t)n * 1000UL) / 64UL;
+  case 2:
+    return (uint32_t)n * 1000UL;
+  default:
+    return (uint32_t)n * 60000UL;
   }
 }
 
-static void printDurationMs(uint32_t ms) {
-  if (ms < 10000UL) {
+static void printDurationMs(uint32_t ms)
+{
+  if (ms < 10000UL)
+  {
     Serial.print(ms);
     Serial.print(F(" ms"));
-  } else {
+  }
+  else
+  {
     Serial.print(ms / 1000UL);
-    if (ms % 1000UL) {
+    if (ms % 1000UL)
+    {
       Serial.print('.');
       uint32_t frac = ms % 1000UL;
       Serial.print((char)('0' + frac / 100));
@@ -578,17 +756,23 @@ static void printDurationMs(uint32_t ms) {
   }
 }
 
-static bool startTimer(uint8_t td, uint8_t n, bool repeat, bool calibPulse) {
+static bool startTimer(uint8_t td, uint8_t n, bool repeat, bool calibPulse)
+{
   uint8_t control2;
-  if (!readReg(REG_CONTROL2, control2)) return false;
+  if (!readReg(REG_CONTROL2, control2))
+    return false;
   // Load with the timer stopped, clear any stale TF, set the
   // interrupt mode, then enable.  AF/AIE are preserved.
-  if (!writeReg(REG_TIMER_CONTROL, td & 0x03)) return false;
-  if (!writeReg(REG_TIMER, n)) return false;
+  if (!writeReg(REG_TIMER_CONTROL, td & 0x03))
+    return false;
+  if (!writeReg(REG_TIMER, n))
+    return false;
   uint8_t next = (control2 & (CTRL2_AF | CTRL2_AIE)) | CTRL2_TIE |
                  (repeat ? CTRL2_TI_TP : 0);
-  if (!writeReg(REG_CONTROL2, next)) return false;
-  if (!writeReg(REG_TIMER_CONTROL, 0x80 | (td & 0x03))) return false;
+  if (!writeReg(REG_CONTROL2, next))
+    return false;
+  if (!writeReg(REG_TIMER_CONTROL, 0x80 | (td & 0x03)))
+    return false;
   timerArmed = true;
   timerRepeat = repeat;
   timerCalibPulse = calibPulse;
@@ -596,23 +780,29 @@ static bool startTimer(uint8_t td, uint8_t n, bool repeat, bool calibPulse) {
   return true;
 }
 
-static bool stopTimer() {
+static bool stopTimer()
+{
   uint8_t control2;
-  if (!readReg(REG_CONTROL2, control2)) return false;
+  if (!readReg(REG_CONTROL2, control2))
+    return false;
   // TE=0 and TD=1/60 Hz for power saving, per the data sheet.
-  if (!writeReg(REG_TIMER_CONTROL, 0x03)) return false;
+  if (!writeReg(REG_TIMER_CONTROL, 0x03))
+    return false;
   uint8_t next = control2 & (CTRL2_AF | CTRL2_AIE); // clear TF/TIE/TI_TP
-  if (!writeReg(REG_CONTROL2, next)) return false;
+  if (!writeReg(REG_CONTROL2, next))
+    return false;
   timerArmed = false;
   timerCalibPulse = false;
   return true;
 }
 
-static void showTimer() {
+static void showTimer()
+{
   uint8_t timerControl, count, control2;
   if (!readReg(REG_TIMER_CONTROL, timerControl) ||
       !readReg(REG_TIMER, count) ||
-      !readReg(REG_CONTROL2, control2)) {
+      !readReg(REG_CONTROL2, control2))
+  {
     i2cError();
     return;
   }
@@ -636,38 +826,52 @@ static void showTimer() {
   Serial.print(F(", /INT pin "));
   Serial.println(digitalRead(INT_PIN) == LOW ? F("LOW (asserted)")
                                              : F("high (idle)"));
-  if (timerArmed) {
+  if (timerArmed)
+  {
     Serial.print(F("  Sketch mode: "));
-    if (timerCalibPulse) Serial.println(F("1 Hz calibration pulse on /INT"));
-    else if (timerRepeat) Serial.println(F("repeating"));
-    else Serial.println(F("one-shot"));
+    if (timerCalibPulse)
+      Serial.println(F("1 Hz calibration pulse on /INT"));
+    else if (timerRepeat)
+      Serial.println(F("repeating"));
+    else
+      Serial.println(F("one-shot"));
   }
 }
 
-static void announceTimer(const __FlashStringHelper *msg) {
+static void announceTimer(const __FlashStringHelper *msg)
+{
   Serial.println();
   Serial.println(msg);
   Serial.print(F("> "));
 }
 
 // Poll TF so expiries are announced and one-shot timers stop.
-static void pollTimer() {
-  if (!timerArmed || timerCalibPulse) return;
+static void pollTimer()
+{
+  if (!timerArmed || timerCalibPulse)
+    return;
   uint32_t now = millis();
-  if ((uint32_t)(now - timerLastPollMs) < 50) return;
+  if ((uint32_t)(now - timerLastPollMs) < 50)
+    return;
   timerLastPollMs = now;
   uint8_t control2;
-  if (!readReg(REG_CONTROL2, control2)) return;
-  if (!(control2 & CTRL2_TF)) return;
-  if (timerRepeat) {
+  if (!readReg(REG_CONTROL2, control2))
+    return;
+  if (!(control2 & CTRL2_TF))
+    return;
+  if (timerRepeat)
+  {
     // Clear TF for the next period, preserving everything else.
     uint8_t next = control2 & (CTRL2_TI_TP | CTRL2_AF | CTRL2_AIE | CTRL2_TIE);
     writeReg(REG_CONTROL2, next);
-    if (timerPeriodMs >= 1000) {
+    if (timerPeriodMs >= 1000)
+    {
       announceTimer(F("*** Timer expired (repeating; /INT pulsed). "
                       "Menu t, then off, stops it. ***"));
     }
-  } else {
+  }
+  else
+  {
     // One-shot: stop the reload, leave TF/TIE set so /INT stays low.
     writeReg(REG_TIMER_CONTROL, 0x03);
     timerArmed = false;
@@ -676,27 +880,40 @@ static void pollTimer() {
   }
 }
 
-static bool wordEquals(const char *p, const char *word) {
-  while (*word) {
+static bool wordEquals(const char *p, const char *word)
+{
+  while (*word)
+  {
     char a = *p++, b = *word++;
-    if (a >= 'A' && a <= 'Z') a = (char)(a - 'A' + 'a');
-    if (a != b) return false;
+    if (a >= 'A' && a <= 'Z')
+      a = (char)(a - 'A' + 'a');
+    if (a != b)
+      return false;
   }
   return *p == '\0' || *p == ' ' || *p == '\t';
 }
 
 // Parse "<duration> [repeat|once]", "raw <td> <n> [repeat|once]",
 // "1hz", or "off".  Durations: 500ms, 0.5, 90, 1.5m, 2h (default s).
-static void handleTimerCommand(const char *line) {
+static void handleTimerCommand(const char *line)
+{
   const char *p = line;
   skipSpaces(p);
-  if (wordEquals(p, "off")) {
-    if (!stopTimer()) i2cError();
-    else Serial.println(F("Timer off; /INT released."));
+  if (wordEquals(p, "off"))
+  {
+    if (!stopTimer())
+      i2cError();
+    else
+      Serial.println(F("Timer off; /INT released."));
     return;
   }
-  if (wordEquals(p, "1hz")) {
-    if (!startTimer(2, 1, true, true)) { i2cError(); return; }
+  if (wordEquals(p, "1hz"))
+  {
+    if (!startTimer(2, 1, true, true))
+    {
+      i2cError();
+      return;
+    }
     Serial.println(F("1 Hz calibration pulse on /INT (module pin 4): "
                      "15.6 ms low pulse every second. "
                      "Scope that pin; menu t, then off, stops it."));
@@ -704,66 +921,129 @@ static void handleTimerCommand(const char *line) {
   }
   bool repeat = true;
   uint8_t td, n;
-  if (wordEquals(p, "raw")) {
+  if (wordEquals(p, "raw"))
+  {
     p += 3;
     long tdValue, nValue;
     skipSpaces(p);
-    if (!parseUint(p, tdValue)) { Serial.println(F("Usage: raw <td 0-3> <n 1-255> [repeat|once]")); return; }
+    if (!parseUint(p, tdValue))
+    {
+      Serial.println(F("Usage: raw <td 0-3> <n 1-255> [repeat|once]"));
+      return;
+    }
     skipSpaces(p);
-    if (!parseUint(p, nValue) || tdValue > 3 || nValue < 1 || nValue > 255) {
+    if (!parseUint(p, nValue) || tdValue > 3 || nValue < 1 || nValue > 255)
+    {
       Serial.println(F("Usage: raw <td 0-3> <n 1-255> [repeat|once]"));
       return;
     }
     td = (uint8_t)tdValue;
     n = (uint8_t)nValue;
-  } else {
+  }
+  else
+  {
     long whole;
-    if (!parseUint(p, whole)) {
+    if (!parseUint(p, whole))
+    {
       Serial.println(F("Usage: <duration> [repeat|once], raw <td> <n>, 1hz, or off. "
                        "Durations like 500ms, 0.5, 90, 1.5m, 2h."));
       return;
     }
     long fracThousandths = 0;
-    if (*p == '.') {
+    if (*p == '.')
+    {
       p++;
       long scale = 100;
       bool any = false;
-      while (*p >= '0' && *p <= '9') {
-        if (scale > 0) { fracThousandths += (*p - '0') * scale; scale /= 10; }
+      while (*p >= '0' && *p <= '9')
+      {
+        if (scale > 0)
+        {
+          fracThousandths += (*p - '0') * scale;
+          scale /= 10;
+        }
         p++;
         any = true;
       }
-      if (!any) { Serial.println(F("Bad duration.")); return; }
+      if (!any)
+      {
+        Serial.println(F("Bad duration."));
+        return;
+      }
     }
     uint32_t unitMs = 1000; // default seconds
-    if (wordEquals(p, "ms")) { unitMs = 1; p += 2; }
-    else if (*p == 's') { unitMs = 1000; p++; }
-    else if (*p == 'm') { unitMs = 60000; p++; }
-    else if (*p == 'h') { unitMs = 3600000UL; p++; }
+    if (wordEquals(p, "ms"))
+    {
+      unitMs = 1;
+      p += 2;
+    }
+    else if (*p == 's')
+    {
+      unitMs = 1000;
+      p++;
+    }
+    else if (*p == 'm')
+    {
+      unitMs = 60000;
+      p++;
+    }
+    else if (*p == 'h')
+    {
+      unitMs = 3600000UL;
+      p++;
+    }
     uint32_t durationMs = (uint32_t)whole * unitMs +
                           (uint32_t)fracThousandths * unitMs / 1000UL;
-    if (durationMs == 0) { Serial.println(F("Duration must be above zero.")); return; }
+    if (durationMs == 0)
+    {
+      Serial.println(F("Duration must be above zero."));
+      return;
+    }
     // Finest source clock whose 8-bit count can hold the duration.
-    if (durationMs <= 62) {
-      td = 0; n = (uint8_t)((durationMs * 4096UL + 500) / 1000UL);
-    } else if (durationMs <= 3984) {
-      td = 1; n = (uint8_t)((durationMs * 64UL + 500) / 1000UL);
-    } else if (durationMs <= 255000UL) {
-      td = 2; n = (uint8_t)((durationMs + 500) / 1000UL);
-    } else if (durationMs <= 15300000UL) {
-      td = 3; n = (uint8_t)((durationMs + 30000UL) / 60000UL);
-    } else {
+    if (durationMs <= 62)
+    {
+      td = 0;
+      n = (uint8_t)((durationMs * 4096UL + 500) / 1000UL);
+    }
+    else if (durationMs <= 3984)
+    {
+      td = 1;
+      n = (uint8_t)((durationMs * 64UL + 500) / 1000UL);
+    }
+    else if (durationMs <= 255000UL)
+    {
+      td = 2;
+      n = (uint8_t)((durationMs + 500) / 1000UL);
+    }
+    else if (durationMs <= 15300000UL)
+    {
+      td = 3;
+      n = (uint8_t)((durationMs + 30000UL) / 60000UL);
+    }
+    else
+    {
       Serial.println(F("Too long: the timer tops out at 255 minutes (4.25 h)."));
       return;
     }
-    if (n == 0) n = 1;
+    if (n == 0)
+      n = 1;
   }
   skipSpaces(p);
-  if (wordEquals(p, "once")) repeat = false;
-  else if (wordEquals(p, "repeat") || *p == '\0') repeat = true;
-  else { Serial.println(F("Say repeat or once (default repeat).")); return; }
+  if (wordEquals(p, "once"))
+    repeat = false;
+  else if (wordEquals(p, "repeat") || *p == '\0')
+    repeat = true;
+  else
+  {
+    Serial.println(F("Say repeat or once (default repeat)."));
+    return;
+  }
 
-  if (!startTimer(td, n, repeat, false)) { i2cError(); return; }
+  if (!startTimer(td, n, repeat, false))
+  {
+    i2cError();
+    return;
+  }
   Serial.print(F("Timer started: "));
   printDurationMs(timerPeriodMs);
   Serial.print(F(" period (source "));
@@ -804,32 +1084,41 @@ static uint32_t calibLastPollMs = 0;
 static uint32_t calibTicks = 0;
 
 // Print a signed fixed-point value: scaled = value * 10^decimals.
-static void printSignedScaled(int64_t scaled, uint8_t decimals) {
-  if (scaled < 0) {
+static void printSignedScaled(int64_t scaled, uint8_t decimals)
+{
+  if (scaled < 0)
+  {
     Serial.print('-');
     scaled = -scaled;
-  } else {
+  }
+  else
+  {
     Serial.print('+');
   }
   int64_t divisor = 1;
-  for (uint8_t i = 0; i < decimals; i++) divisor *= 10;
+  for (uint8_t i = 0; i < decimals; i++)
+    divisor *= 10;
   Serial.print((long)(scaled / divisor));
-  if (decimals > 0) {
+  if (decimals > 0)
+  {
     Serial.print('.');
     int64_t frac = scaled % divisor;
-    for (int64_t place = divisor / 10; place > 0; place /= 10) {
+    for (int64_t place = divisor / 10; place > 0; place /= 10)
+    {
       Serial.print((char)('0' + (frac / place) % 10));
     }
   }
 }
 
 // Drift in tenths of a ppm; positive means the RTC runs fast.
-static int64_t calibDriftPpm10(uint32_t elapsedMs) {
+static int64_t calibDriftPpm10(uint32_t elapsedMs)
+{
   int64_t diffMs = (int64_t)calibTicks * 1000 - (int64_t)elapsedMs;
   return diffMs * 10000000LL / (int64_t)elapsedMs;
 }
 
-static void drawCalibrate(uint32_t elapsedMs) {
+static void drawCalibrate(uint32_t elapsedMs)
+{
   clearScreen();
   Serial.println(F("Calibrating... press any key to stop."));
   Serial.println(F("Reference: millis() -- only as accurate as this "
@@ -841,7 +1130,8 @@ static void drawCalibrate(uint32_t elapsedMs) {
   Serial.println(F(" s"));
   Serial.print(F("RTC second ticks: "));
   Serial.println(calibTicks);
-  if (calibTicks == 0 || elapsedMs == 0) return;
+  if (calibTicks == 0 || elapsedMs == 0)
+    return;
   int64_t ppm10 = calibDriftPpm10(elapsedMs);
   Serial.print(F("Drift:            "));
   printSignedScaled(ppm10, 1);
@@ -856,14 +1146,18 @@ static void drawCalibrate(uint32_t elapsedMs) {
   Serial.print(5000000UL / elapsedMs); // ~5 ms tick-detection uncertainty
   Serial.println(F(" ppm at this run length"));
   Serial.println();
-  if (ppm10 > 0) {
+  if (ppm10 > 0)
+  {
     Serial.println(F("RTC fast: increase trimmer capacitance to slow it."));
-  } else if (ppm10 < 0) {
+  }
+  else if (ppm10 < 0)
+  {
     Serial.println(F("RTC slow: decrease trimmer capacitance to speed it."));
   }
 }
 
-static void startCalibrate() {
+static void startCalibrate()
+{
   calibrating = true;
   calibSynced = false;
   calibLastSecond = -1;
@@ -874,9 +1168,11 @@ static void startCalibrate() {
   Serial.println(F("Waiting for the next RTC second tick to sync..."));
 }
 
-static void stopCalibrate() {
+static void stopCalibrate()
+{
   calibrating = false;
-  if (!calibSynced || calibTicks == 0) {
+  if (!calibSynced || calibTicks == 0)
+  {
     Serial.println(F("Calibration stopped before a measurement "
                      "could be made."));
     return;
@@ -893,26 +1189,33 @@ static void stopCalibrate() {
   Serial.println(F(" ppm relative to millis() on this board."));
 }
 
-static void pollCalibrate() {
-  if (!calibrating) return;
+static void pollCalibrate()
+{
+  if (!calibrating)
+    return;
   uint32_t now = millis();
-  if ((uint32_t)(now - calibLastPollMs) < 5) return; // poll every 5 ms
+  if ((uint32_t)(now - calibLastPollMs) < 5)
+    return; // poll every 5 ms
   calibLastPollMs = now;
   uint8_t raw;
-  if (!readReg(REG_SECONDS, raw)) {
+  if (!readReg(REG_SECONDS, raw))
+  {
     calibrating = false;
     i2cError();
     Serial.println(F("Calibration aborted."));
     return;
   }
   int8_t second = (int8_t)bcdToDec(raw & 0x7F);
-  if (calibLastSecond < 0) {
+  if (calibLastSecond < 0)
+  {
     calibLastSecond = second; // baseline; wait for it to change
     return;
   }
-  if (second == calibLastSecond) return;
+  if (second == calibLastSecond)
+    return;
   calibLastSecond = second;
-  if (!calibSynced) {
+  if (!calibSynced)
+  {
     calibSynced = true;
     calibStartMs = now;
     calibTicks = 0;
@@ -927,8 +1230,14 @@ static void pollCalibrate() {
 // Menu
 // ------------------------------------------------------------------
 
-enum Mode : uint8_t { MODE_MENU, MODE_SET_TIME, MODE_SET_ALARM, MODE_SET_CLKOUT,
-                      MODE_SET_TIMER };
+enum Mode : uint8_t
+{
+  MODE_MENU,
+  MODE_SET_TIME,
+  MODE_SET_ALARM,
+  MODE_SET_CLKOUT,
+  MODE_SET_TIMER
+};
 static Mode mode = MODE_MENU;
 static bool watching = false;
 static uint32_t lastWatchPrint = 0;
@@ -936,15 +1245,18 @@ static int lastIntLevel = HIGH;
 
 // ANSI escape: clear the screen and move the cursor home.  The
 // PlatformIO serial monitor passes these through to the terminal.
-static void clearScreen() {
-  Serial.print(F("\x1B[2J\x1B[H"));
+static void clearScreen()
+{
+  Serial.print(F("\x1B[2J\x1B[3J\x1B[H"));
 }
 
-static void printPrompt() {
+static void printPrompt()
+{
   Serial.print(F("> "));
 }
 
-static void printMenu() {
+static void printMenu()
+{
   Serial.println();
   Serial.println(F("PCF8563 RTC test menu"));
   Serial.println(F("  1  Show time"));
@@ -966,84 +1278,123 @@ static void printMenu() {
   printPrompt();
 }
 
-static void handleMenuLine(const char *line) {
+static void handleMenuLine(const char *line)
+{
   // Single-character commands; ignore anything after the first word so
   // stray spaces do not matter.
   char cmd = line[0];
-  switch (cmd) {
-    case '1': showTime(); break;
-    case '2': case 's':
-      mode = MODE_SET_TIME;
-      Serial.println(F("Enter date/time as YYYY-MM-DD HH:MM:SS "
-                       "(blank line cancels):"));
-      printPrompt();
-      return;
-    case 'w':
-      watching = true;
-      lastWatchPrint = millis() - 1000; // refresh on the next loop pass
-      return;
-    case '3': case 'a': showAlarm(); break;
-    case '4':
-      mode = MODE_SET_ALARM;
-      Serial.println(F("Enter alarm as HH:MM, HH:MM DD, HH:MM * W "
-                       "(W: 0=Sun..6=Sat), or off (blank cancels):"));
-      printPrompt();
-      return;
-    case '5': enableAlarm(); break;
-    case '6': disableAlarm(); break;
-    case '7': clearAlarmFlag(); break;
-    case '8':
-      showClkout();
-      mode = MODE_SET_CLKOUT;
-      Serial.println(F("Enter off, 32768, 1024, 32, or 1 (blank cancels):"));
-      printPrompt();
-      return;
-    case '9': showClkout(); break;
-    case 'r': dumpRegisters(); break;
-    case 'c': startCalibrate(); return;
-    case 't':
-      mode = MODE_SET_TIMER;
-      Serial.println(F("Enter timer: <duration> [repeat|once] "
-                       "(500ms, 0.5, 90, 1.5m, 2h), "
-                       "raw <td 0-3> <n 1-255>, 1hz, or off "
-                       "(blank cancels):"));
-      printPrompt();
-      return;
-    case 'u': showTimer(); break;
-    case 'p':
-      if (timerCalibPulse) {
-        if (!stopTimer()) i2cError();
-        else Serial.println(F("1 Hz /INT pulse off."));
-      } else {
-        handleTimerCommand("1hz");
-      }
-      break;
-    case '?': case 'm': case 'h':
-      clearScreen();
-      printMenu();
-      return;
-    case '\0': break; // blank line: just re-prompt
-    default:
-      Serial.print(F("Unknown command '"));
-      Serial.print(cmd);
-      Serial.println(F("'. Press ? for the menu."));
-      break;
+  switch (cmd)
+  {
+  case '1':
+    showTime();
+    break;
+  case '2':
+  case 's':
+    mode = MODE_SET_TIME;
+    Serial.println(F("Enter date/time as YYYY-MM-DD HH:MM:SS "
+                     "(blank line cancels):"));
+    printPrompt();
+    return;
+  case 'w':
+    watching = true;
+    lastWatchPrint = millis() - 1000; // refresh on the next loop pass
+    return;
+  case '3':
+  case 'a':
+    showAlarm();
+    break;
+  case '4':
+    mode = MODE_SET_ALARM;
+    Serial.println(F("Enter alarm as HH:MM, HH:MM DD, HH:MM * W "
+                     "(W: 0=Sun..6=Sat), or off (blank cancels):"));
+    printPrompt();
+    return;
+  case '5':
+    enableAlarm();
+    break;
+  case '6':
+    disableAlarm();
+    break;
+  case '7':
+    clearAlarmFlag();
+    break;
+  case '8':
+    showClkout();
+    mode = MODE_SET_CLKOUT;
+    Serial.println(F("Enter off, 32768, 1024, 32, or 1 (blank cancels):"));
+    printPrompt();
+    return;
+  case '9':
+    showClkout();
+    break;
+  case 'r':
+    dumpRegisters();
+    break;
+  case 'c':
+    startCalibrate();
+    return;
+  case 't':
+    mode = MODE_SET_TIMER;
+    Serial.println(F("Enter timer: <duration> [repeat|once] "
+                     "(500ms, 0.5, 90, 1.5m, 2h), "
+                     "raw <td 0-3> <n 1-255>, 1hz, or off "
+                     "(blank cancels):"));
+    printPrompt();
+    return;
+  case 'u':
+    showTimer();
+    break;
+  case 'p':
+    if (timerCalibPulse)
+    {
+      if (!stopTimer())
+        i2cError();
+      else
+        Serial.println(F("1 Hz /INT pulse off."));
+    }
+    else
+    {
+      handleTimerCommand("1hz");
+    }
+    break;
+  case '?':
+  case 'm':
+  case 'h':
+    clearScreen();
+    printMenu();
+    return;
+  case '\0':
+    break; // blank line: just re-prompt
+  default:
+    Serial.print(F("Unknown command '"));
+    Serial.print(cmd);
+    Serial.println(F("'. Press ? for the menu."));
+    break;
   }
   printPrompt();
 }
 
-static void handleSetTimeLine(const char *line) {
+static void handleSetTimeLine(const char *line)
+{
   mode = MODE_MENU;
-  if (line[0] == '\0') {
+  if (line[0] == '\0')
+  {
     Serial.println(F("Cancelled."));
-  } else {
+  }
+  else
+  {
     DateTime t;
-    if (!parseDateTime(line, t)) {
+    if (!parseDateTime(line, t))
+    {
       Serial.println(F("Could not parse that. Example: 2026-12-16 10:37:00 "
                        "(year 2000-2099)."));
-    } else if (!setTime(t)) {
+    }
+    else if (!setTime(t))
+    {
       i2cError();
-    } else {
+    }
+    else
+    {
       Serial.print(F("Time set to "));
       printTime(t);
       Serial.println(F("(First tick is ~0.5 s after setting, so the clock "
@@ -1053,23 +1404,34 @@ static void handleSetTimeLine(const char *line) {
   printPrompt();
 }
 
-static void handleSetAlarmLine(const char *line) {
+static void handleSetAlarmLine(const char *line)
+{
   mode = MODE_MENU;
-  if (line[0] == '\0') {
+  if (line[0] == '\0')
+  {
     Serial.println(F("Cancelled."));
-  } else {
+  }
+  else
+  {
     Alarm a;
     bool off;
-    if (!parseAlarm(line, a, off)) {
+    if (!parseAlarm(line, a, off))
+    {
       Serial.println(F("Could not parse that. Examples: 07:30   07:30 15   "
                        "07:30 * 1   off"));
-    } else if (!writeAlarm(a)) {
+    }
+    else if (!writeAlarm(a))
+    {
       i2cError();
-    } else if (off) {
+    }
+    else if (off)
+    {
       updateControl2(true, 0);
       Serial.println(F("Alarm fields all disabled, AIE=0, AF cleared."));
       showAlarm();
-    } else {
+    }
+    else
+    {
       // A freshly set alarm is meant to fire: clear any stale AF and
       // turn the interrupt on.  Menu 6 turns it back off.
       updateControl2(true, 1);
@@ -1083,58 +1445,92 @@ static void handleSetAlarmLine(const char *line) {
   printPrompt();
 }
 
-static void handleSetClkoutLine(const char *line) {
+static void handleSetClkoutLine(const char *line)
+{
   mode = MODE_MENU;
-  if (line[0] == '\0') {
+  if (line[0] == '\0')
+  {
     Serial.println(F("Cancelled."));
-  } else {
+  }
+  else
+  {
     uint8_t reg;
     bool ok = true;
-    if (strcmp(line, "off") == 0 || strcmp(line, "0") == 0) {
+    if (strcmp(line, "off") == 0 || strcmp(line, "0") == 0)
+    {
       // Keep the frequency selection, just clear FE.
       uint8_t current = 0;
       readReg(REG_CLKOUT, current);
       reg = current & 0x03;
-    } else if (strcmp(line, "32768") == 0) {
+    }
+    else if (strcmp(line, "32768") == 0)
+    {
       reg = CLKOUT_FE | 0;
-    } else if (strcmp(line, "1024") == 0) {
+    }
+    else if (strcmp(line, "1024") == 0)
+    {
       reg = CLKOUT_FE | 1;
-    } else if (strcmp(line, "32") == 0) {
+    }
+    else if (strcmp(line, "32") == 0)
+    {
       reg = CLKOUT_FE | 2;
-    } else if (strcmp(line, "1") == 0) {
+    }
+    else if (strcmp(line, "1") == 0)
+    {
       reg = CLKOUT_FE | 3;
-    } else {
+    }
+    else
+    {
       ok = false;
       reg = 0;
       Serial.println(F("Enter off, 32768, 1024, 32, or 1."));
     }
-    if (ok) {
-      if (!writeReg(REG_CLKOUT, reg)) i2cError();
-      else showClkout();
+    if (ok)
+    {
+      if (!writeReg(REG_CLKOUT, reg))
+        i2cError();
+      else
+        showClkout();
     }
   }
   printPrompt();
 }
 
-static void handleSetTimerLine(const char *line) {
+static void handleSetTimerLine(const char *line)
+{
   mode = MODE_MENU;
-  if (line[0] != '\0') handleTimerCommand(line);
+  if (line[0] != '\0')
+    handleTimerCommand(line);
   printPrompt();
 }
 
-static void handleLine(char *line) {
+static void handleLine(char *line)
+{
   // Trim leading and trailing spaces.
-  while (*line == ' ' || *line == '\t') line++;
+  while (*line == ' ' || *line == '\t')
+    line++;
   size_t len = strlen(line);
-  while (len > 0 && (line[len - 1] == ' ' || line[len - 1] == '\t')) {
+  while (len > 0 && (line[len - 1] == ' ' || line[len - 1] == '\t'))
+  {
     line[--len] = '\0';
   }
-  switch (mode) {
-    case MODE_MENU: handleMenuLine(line); break;
-    case MODE_SET_TIME: handleSetTimeLine(line); break;
-    case MODE_SET_ALARM: handleSetAlarmLine(line); break;
-    case MODE_SET_CLKOUT: handleSetClkoutLine(line); break;
-    case MODE_SET_TIMER: handleSetTimerLine(line); break;
+  switch (mode)
+  {
+  case MODE_MENU:
+    handleMenuLine(line);
+    break;
+  case MODE_SET_TIME:
+    handleSetTimeLine(line);
+    break;
+  case MODE_SET_ALARM:
+    handleSetAlarmLine(line);
+    break;
+  case MODE_SET_CLKOUT:
+    handleSetClkoutLine(line);
+    break;
+  case MODE_SET_TIMER:
+    handleSetTimerLine(line);
+    break;
   }
 }
 
@@ -1142,8 +1538,9 @@ static void handleLine(char *line) {
 // Arduino entry points
 // ------------------------------------------------------------------
 
-void setup() {
-  Serial.begin(9600);
+void setup()
+{
+  Serial.begin(115200);
   Wire.begin();
   Wire.setClock(100000); // standard-mode I2C is plenty for an RTC
   // The module already pulls /INT up with 10k; the Uno's internal
@@ -1156,12 +1553,16 @@ void setup() {
   Serial.println(F("SDA->A4  SCL->A5  /INT->D2  GND->GND  VDD->5V"));
 
   uint8_t control1;
-  if (!readReg(REG_CONTROL1, control1)) {
+  if (!readReg(REG_CONTROL1, control1))
+  {
     i2cError();
     Serial.println(F("Menu is still available; fix the wiring and retry."));
-  } else {
+  }
+  else
+  {
     Serial.println(F("PCF8563 found at I2C address 0x51."));
-    if (control1 & CTRL1_STOP) {
+    if (control1 & CTRL1_STOP)
+    {
       Serial.println(F("WARNING: STOP bit is set, the clock is frozen. "
                        "Setting the time (menu 2) clears it."));
     }
@@ -1175,11 +1576,13 @@ void setup() {
   printMenu();
 }
 
-void loop() {
+void loop()
+{
   // Watch for /INT being asserted while we sit at the menu.
   int intLevel = digitalRead(INT_PIN);
   if (intLevel == LOW && lastIntLevel == HIGH && !watching && !calibrating &&
-      !timerCalibPulse) {
+      !timerCalibPulse)
+  {
     // While watching, the refreshed display shows the /INT state
     // instead, so this announcement would only be cleared away.
     // Timer expiries the sketch manages are announced by pollTimer();
@@ -1187,12 +1590,15 @@ void loop() {
     // during a timer run is still reported as an alarm.
     uint8_t control2 = 0;
     readReg(REG_CONTROL2, control2);
-    if (control2 & CTRL2_AF) {
+    if (control2 & CTRL2_AF)
+    {
       Serial.println();
       Serial.println(F("*** /INT asserted (LOW) -- alarm fired. "
                        "Menu 7 clears AF and releases the pin. ***"));
       printPrompt();
-    } else if ((control2 & CTRL2_TF) && !timerArmed) {
+    }
+    else if ((control2 & CTRL2_TF) && !timerArmed)
+    {
       Serial.println();
       Serial.println(F("*** /INT asserted (LOW) -- timer fired. "
                        "Menu t, then off, releases the pin. ***"));
@@ -1201,12 +1607,14 @@ void loop() {
   }
   lastIntLevel = intLevel;
 
-  if (watching && (uint32_t)(millis() - lastWatchPrint) >= 1000) {
+  if (watching && (uint32_t)(millis() - lastWatchPrint) >= 1000)
+  {
     lastWatchPrint = millis();
     clearScreen();
     Serial.println(F("Watching... press any key to stop."));
     showTime();
-    if (intLevel == LOW) {
+    if (intLevel == LOW)
+    {
       Serial.println(F("*** /INT asserted (LOW) -- alarm (or timer) fired. "
                        "Stop watching, then menu 7 clears AF. ***"));
     }
@@ -1220,38 +1628,59 @@ void loop() {
   // PlatformIO monitor (monitor_echo = yes in platformio.ini).
   static char line[64];
   static uint8_t len = 0;
-  while (Serial.available() > 0) {
+  while (Serial.available() > 0)
+  {
     char c = (char)Serial.read();
-    if ((watching || calibrating) && (c == '\r' || c == '\n')) {
+    if ((watching || calibrating) && (c == '\r' || c == '\n'))
+    {
       // Ignore line endings: the Enter that submitted the 'w'/'c'
       // command arrives as CR/LF after the mode has already started,
       // and must not be mistaken for the keypress that stops it.
       continue;
     }
-    if (watching || calibrating) {
+    if (watching || calibrating)
+    {
       len = 0;
-      // Land back on a clean menu rather than a stale status display.
-      clearScreen();
-      if (watching) {
-        watching = false;
-      } else {
-        stopCalibrate(); // summary stays visible above the menu
+      if (watching)
+      {
+        // Land back on a clean menu rather than a stale status display.
+        clearScreen();
+        if (watching)
+        {
+          watching = false;
+          Serial.println(F("Watch stopped."));
+        }
+        else
+        {
+          stopCalibrate();
+        }
+        else
+        {
+          stopCalibrate(); // summary stays visible above the menu
+        }
+        printMenu();
+        // Swallow the rest of this line (usually just the Enter key).
+        while (Serial.available() > 0)
+          Serial.read();
+        break;
       }
-      printMenu();
-      // Swallow the rest of this line (usually just the Enter key).
-      while (Serial.available() > 0) Serial.read();
-      break;
-    }
-    if (c == '\r' || c == '\n') {
-      if (c == '\n' && len == 0) continue; // second half of CRLF
-      line[len] = '\0';
-      len = 0;
-      Serial.println();
-      handleLine(line);
-    } else if (c == 0x08 || c == 0x7F) { // backspace / delete
-      if (len > 0) len--;
-    } else if (len < sizeof(line) - 1) {
-      line[len++] = c;
+      if (c == '\r' || c == '\n')
+      {
+        if (c == '\n' && len == 0)
+          continue; // second half of CRLF
+        line[len] = '\0';
+        len = 0;
+        Serial.println();
+        handleLine(line);
+      }
+      else if (c == 0x08 || c == 0x7F)
+      { // backspace / delete
+        if (len > 0)
+          len--;
+      }
+      else if (len < sizeof(line) - 1)
+      {
+        line[len++] = c;
+      }
     }
   }
-}
