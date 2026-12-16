@@ -48,7 +48,7 @@ DS1307 RTC test menu  2026-12-16 Wed 15:30:45
 
 The header shows the current date/time once the clock is running. Bare Enter redraws the current menu; `?` clears and reprints it; a blank line cancels a prompt. The built-in LED mirrors the SQW pin: solid when the pin is low, blinking with the square wave.
 
-- **Time options** — show time, set date and time (`YYYY-MM-DD HH:MM:SS`), set date, set time, watch (`w`, any key stops). Setting the time clears the CH halt bit and starts the oscillator; the weekday is computed from the date (1 = Sunday in the day register).
+- **Time options** — show time, set date and time (`YYYY-MM-DD HH:MM[:SS]`), set date, set time, watch (`w`, any key stops). Setting the time clears the CH halt bit and starts the oscillator; the weekday is computed from the date (1 = Sunday in the day register).
 - **SQW options** — show the control register decoded, set SQW to `1`, `4096`, `8192`, `32768`, `off`, `out0`, or `out1`, and measure the actual frequency on D2 with a 2-second edge count (trust the 1 Hz and 4096 Hz readings most; polling an Uno pin cannot follow 32.768 kHz).
 - **NVRAM options** — dump the 56 bytes as hex + ASCII, write text, run a pattern test (two complementary patterns, contents saved and restored), or clear to `0x00`. NVRAM is battery-backed: write something, pull VCC, reconnect, dump it again.
 - **Battery backup test** — guided, see below.

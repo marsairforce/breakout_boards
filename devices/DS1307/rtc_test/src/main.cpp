@@ -441,8 +441,9 @@ static void measureSqw()
 
 static bool parseDateTime(const char *s, DateTime &t)
 {
-    int y, mo, d, h, mi, sec;
-    if (sscanf(s, "%d-%d-%d %d:%d:%d", &y, &mo, &d, &h, &mi, &sec) != 6)
+    int y, mo, d, h, mi, sec = 0;
+    // Seconds optional: "2026-12-16 17:33" sets seconds to 0.
+    if (sscanf(s, "%d-%d-%d %d:%d:%d", &y, &mo, &d, &h, &mi, &sec) < 5)
         return false;
     t.year = y; t.month = mo; t.day = d;
     t.hour = h; t.minute = mi; t.second = sec;
@@ -690,7 +691,7 @@ static void handleLine(char *s)
         break;
     case MODE_TIME_MENU:
         if (cmd == '1') showTime();
-        else if (cmd == '2') { mode = MODE_SET_DATETIME; Serial.println(F("Enter YYYY-MM-DD HH:MM:SS (blank cancels):")); }
+        else if (cmd == '2') { mode = MODE_SET_DATETIME; Serial.println(F("Enter YYYY-MM-DD HH:MM[:SS] (blank cancels):")); }
         else if (cmd == '3') { mode = MODE_SET_DATE; Serial.println(F("Enter YYYY-MM-DD (blank cancels):")); }
         else if (cmd == '4') { mode = MODE_SET_TIME; Serial.println(F("Enter HH:MM:SS (blank cancels):")); }
         else if (cmd == 'w' || cmd == 'W') { mode = MODE_WATCH; watchLastMs = 0; Serial.println(F("Watching. Any key stops.")); }

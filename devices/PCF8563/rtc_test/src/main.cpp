@@ -771,7 +771,8 @@ static void skipSpaces(const char *&p)
     p++;
 }
 
-// "2026-12-16 10:37:00" -- weekday is worked out from the date.
+// "2026-12-16 10:37:00" or "2026-12-16 10:37" (seconds default
+// to 0) -- weekday is worked out from the date.
 static bool parseDateTime(const char *line, DateTime &t)
 {
   const char *p = line;
@@ -786,10 +787,15 @@ static bool parseDateTime(const char *line, DateTime &t)
   skipSpaces(p);
   if (!parseUint(p, hour) || *p++ != ':')
     return false;
-  if (!parseUint(p, minute) || *p++ != ':')
+  if (!parseUint(p, minute))
     return false;
-  if (!parseUint(p, second))
-    return false;
+  second = 0;
+  if (*p == ':')
+  {
+    p++;
+    if (!parseUint(p, second))
+      return false;
+  }
   skipSpaces(p);
   if (*p != '\0')
     return false;
@@ -1627,7 +1633,7 @@ static void printMenu()
   case PAGE_TIME:
     printMenuHeader(F("Time options"));
     Serial.println(F("  1  Show time"));
-    Serial.println(F("  2  Set the date and time  (YYYY-MM-DD HH:MM:SS)"));
+    Serial.println(F("  2  Set the date and time  (YYYY-MM-DD HH:MM[:SS])"));
     Serial.println(F("  3  Set the date           (YYYY-MM-DD)"));
     Serial.println(F("  4  Set the time           (HH:MM:SS)"));
     Serial.println(F("  w  Watch time             (refreshes each second, any key stops)"));
@@ -1960,7 +1966,7 @@ static bool handlePageCommand(char cmd)
       break;
     case '2':
       mode = MODE_SET_DATETIME;
-      Serial.println(F("Enter date/time as YYYY-MM-DD HH:MM:SS "
+      Serial.println(F("Enter date/time as YYYY-MM-DD HH:MM[:SS] "
                        "(blank line cancels):"));
       printPrompt();
       return true;
