@@ -1,31 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="340" viewBox="0 0 760 340" font-family="sans-serif">
-<rect width="760" height="340" fill="white"/>
-<text x="380" y="30" font-size="20" font-weight="bold" text-anchor="middle">DS1307 breakout module - pinout (top view)</text>
-<rect x="282" y="60" width="160" height="220" rx="10" fill="#5b2d8e"/>
-<rect x="345" y="120" width="70" height="100" rx="4" fill="#222"/>
-<text x="380" y="165" font-size="13" fill="white" text-anchor="middle">DS1307</text>
-<text x="380" y="183" font-size="10" fill="#ccc" text-anchor="middle">(underside)</text>
-<rect x="355" y="80" width="50" height="18" rx="9" fill="#c0c0c0"/>
-<text x="380" y="93" font-size="9" text-anchor="middle">32.768k</text>
-<circle cx="318" cy="78" r="5" fill="white"/>
-<circle cx="320" cy="95" r="9" fill="#e8c832" stroke="#888"/><circle cx="320" cy="95" r="4" fill="white"/>
-<text x="282" y="100" font-size="15" font-weight="bold" text-anchor="end">1  SQW</text>
-<text x="282" y="118" font-size="11" fill="#555" text-anchor="end">square-wave / OUT, open-drain</text>
-<circle cx="320" cy="165" r="9" fill="#e8c832" stroke="#888"/><circle cx="320" cy="165" r="4" fill="white"/>
-<text x="282" y="170" font-size="15" font-weight="bold" text-anchor="end">2  VBAT</text>
-<text x="282" y="188" font-size="11" fill="#555" text-anchor="end">3 V coin cell +</text>
-<circle cx="320" cy="235" r="9" fill="#e8c832" stroke="#888"/><circle cx="320" cy="235" r="4" fill="white"/>
-<text x="282" y="240" font-size="15" font-weight="bold" text-anchor="end">3  GND</text>
-<text x="282" y="258" font-size="11" fill="#555" text-anchor="end">ground</text>
-<circle cx="440" cy="95" r="9" fill="#e8c832" stroke="#888"/><circle cx="440" cy="95" r="4" fill="white"/>
-<text x="478" y="100" font-size="15" font-weight="bold">VCC  6</text>
-<text x="478" y="118" font-size="11" fill="#555">5 V only (4.5-5.5 V)</text>
-<circle cx="440" cy="165" r="9" fill="#e8c832" stroke="#888"/><circle cx="440" cy="165" r="4" fill="white"/>
-<text x="478" y="170" font-size="15" font-weight="bold">SCL  5</text>
-<text x="478" y="188" font-size="11" fill="#555">I2C clock, 4.7k pull-up on board</text>
-<circle cx="440" cy="235" r="9" fill="#e8c832" stroke="#888"/><circle cx="440" cy="235" r="4" fill="white"/>
-<text x="478" y="240" font-size="15" font-weight="bold">SDA  4</text>
-<text x="478" y="258" font-size="11" fill="#555">I2C data, 4.7k pull-up on board</text>
-<text x="380" y="308" font-size="12" fill="#555" text-anchor="middle">6-pin DIP-like format, 2.54 mm pitch, rows 15.24 mm apart. Battery not on module.</text>
-<text x="380" y="328" font-size="12" font-weight="bold" fill="#b00" text-anchor="middle">VCC is 5 V only. Never connect 5 V to VBAT.</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="370" viewBox="0 0 780 370" font-family="sans-serif">
+<rect width="780" height="370" fill="white"/>
+<text x="390" y="30" font-size="20" font-weight="bold" text-anchor="middle">DS1307 breakout module - pinout (top view, as it sits in a breadboard)</text>
+<rect x="235" y="70" width="310" height="190" rx="10" fill="#5b2d8e"/>
+<rect x="390" y="115" width="95" height="70" rx="4" fill="none" stroke="#c9a8e8" stroke-dasharray="5 4"/>
+<text x="437" y="145" font-size="12" fill="#c9a8e8" text-anchor="middle">DS1307</text>
+<text x="437" y="162" font-size="10" fill="#c9a8e8" text-anchor="middle">(underside, hidden)</text>
+<rect x="395" y="82" width="22" height="11" fill="#d8b36a"/><rect x="425" y="82" width="22" height="11" fill="#222"/><rect x="455" y="82" width="22" height="11" fill="#222"/>
+<text x="437" y="108" font-size="9" fill="#e8ddf5" text-anchor="middle">0.1uF + 4.7k pull-ups</text>
+<rect x="290" y="205" width="130" height="34" rx="17" fill="#c0c0c0" stroke="#888"/>
+<rect x="290" y="205" width="18" height="34" rx="9" fill="#a8a8a8"/>
+<text x="365" y="226" font-size="11" text-anchor="middle">32.768 kHz crystal</text>
+<circle cx="252" cy="87" r="5" fill="white"/>
+<rect x="252" y="92" width="26" height="26" fill="#333"/>
+<circle cx="265" cy="105" r="8" fill="#e8c832" stroke="#888"/><circle cx="265" cy="105" r="3.5" fill="white"/>
+<text x="222" y="110" font-size="15" font-weight="bold" text-anchor="end">1  SQW</text>
+<text x="222" y="128" font-size="11" fill="#555" text-anchor="end">square-wave / OUT, open-drain</text>
+<rect x="252" y="152" width="26" height="26" fill="#333"/>
+<circle cx="265" cy="165" r="8" fill="#e8c832" stroke="#888"/><circle cx="265" cy="165" r="3.5" fill="white"/>
+<text x="222" y="170" font-size="15" font-weight="bold" text-anchor="end">2  VBAT</text>
+<text x="222" y="188" font-size="11" fill="#555" text-anchor="end">3 V coin cell +</text>
+<rect x="252" y="212" width="26" height="26" fill="#333"/>
+<circle cx="265" cy="225" r="8" fill="#e8c832" stroke="#888"/><circle cx="265" cy="225" r="3.5" fill="white"/>
+<text x="222" y="230" font-size="15" font-weight="bold" text-anchor="end">3  GND</text>
+<text x="222" y="248" font-size="11" fill="#555" text-anchor="end">ground</text>
+<rect x="502" y="92" width="26" height="26" fill="#333"/>
+<circle cx="515" cy="105" r="8" fill="#e8c832" stroke="#888"/><circle cx="515" cy="105" r="3.5" fill="white"/>
+<text x="558" y="110" font-size="15" font-weight="bold">VCC  6</text>
+<text x="558" y="128" font-size="11" fill="#555">5 V only (4.5-5.5 V)</text>
+<rect x="502" y="152" width="26" height="26" fill="#333"/>
+<circle cx="515" cy="165" r="8" fill="#e8c832" stroke="#888"/><circle cx="515" cy="165" r="3.5" fill="white"/>
+<text x="558" y="170" font-size="15" font-weight="bold">SCL  5</text>
+<text x="558" y="188" font-size="11" fill="#555">I2C clock, 4.7k pull-up on board</text>
+<rect x="502" y="212" width="26" height="26" fill="#333"/>
+<circle cx="515" cy="225" r="8" fill="#e8c832" stroke="#888"/><circle cx="515" cy="225" r="3.5" fill="white"/>
+<text x="558" y="230" font-size="15" font-weight="bold">SDA  4</text>
+<text x="558" y="248" font-size="11" fill="#555">I2C data, 4.7k pull-up on board</text>
+<text x="390" y="295" font-size="12" fill="#555" text-anchor="middle">6-pin DIP-like format, 2.54 mm pitch, pin rows 15.24 mm apart, header pins underneath.</text>
+<text x="390" y="315" font-size="12" fill="#555" text-anchor="middle">Crystal can on the front face; DS1307 IC on the back. Battery not on module.</text>
+<text x="390" y="340" font-size="12" font-weight="bold" fill="#b00" text-anchor="middle">VCC is 5 V only. Never connect 5 V to VBAT.</text>
 </svg>
