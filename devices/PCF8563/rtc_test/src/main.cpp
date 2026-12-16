@@ -676,11 +676,14 @@ static void printDecoded(uint8_t addr, const uint8_t *r)
 
 static void dumpRegisters()
 {
+  // (BCD) marks the registers the data sheet codes in BCD; their
+  // Value column shows plain decimal digits, no 0x prefix.
   static const char *const names[16] = {
-      "Control_status_1", "Control_status_2", "VL_seconds", "Minutes",
-      "Hours", "Days", "Weekdays", "Century_months",
-      "Years", "Minute_alarm", "Hour_alarm", "Day_alarm",
-      "Weekday_alarm", "CLKOUT_control", "Timer_control", "Timer"};
+      "Control_status_1", "Control_status_2", "VL_seconds (BCD)",
+      "Minutes (BCD)", "Hours (BCD)", "Days (BCD)", "Weekdays",
+      "Century_months (BCD)", "Years (BCD)", "Minute_alarm (BCD)",
+      "Hour_alarm (BCD)", "Day_alarm (BCD)", "Weekday_alarm",
+      "CLKOUT_control", "Timer_control", "Timer"};
   uint8_t r[16];
   if (!readRegs(0x00, r, sizeof(r)))
   {
@@ -688,18 +691,18 @@ static void dumpRegisters()
     return;
   }
   printPadded("Register", 10);
-  printPadded("Description", 19);
+  printPadded("Description", 22);
   printPadded("Value", 8);
   Serial.println(F("Decoded"));
   printPadded("--------", 10);
-  printPadded("-----------", 19);
+  printPadded("-----------", 22);
   printPadded("-----", 8);
   Serial.println(F("-------"));
   for (uint8_t i = 0; i < 16; i++)
   {
     printHexByte(i);
     Serial.print(F("      "));
-    printPadded(names[i], 19);
+    printPadded(names[i], 22);
     uint8_t printed = printValue(i, r[i]);
     while (printed < 8)
     {

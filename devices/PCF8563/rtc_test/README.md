@@ -191,14 +191,14 @@ The **1 Hz pulse** item toggles the **1 Hz calibration pulse**: the timer at sou
 Menu `r` (main menu) dumps all 16 registers (`0x00`–`0x0F`) as a table: register address, description, value, and the value decoded into plain terms. The value is formatted by what the register stores: BCD registers (seconds through years, alarm minute/hour/day) and plain-decimal ones (weekday, timer count) show decimal digits with no prefix, while bit-field registers (control, CLKOUT, timer control) show hex — so `41` seconds and `0x20` timer count cannot be confused (BCD fields as decimal, flag bits named, alarm fields marked enabled/ignored, CLKOUT and timer source clocks spelled out):
 
 ```text
-Register  Description       Value   Decoded
---------  -----------       -----   -------
-0x00      Control_status_1  0x00    STOP=0 (running), TESTC=0
-0x01      Control_status_2  0x02    TI_TP=0 (follow TF), AF=clear, TF=clear, AIE=1, TIE=0
-0x02      VL_seconds        30      30 s, VL=0
+Register  Description          Value   Decoded
+--------  -----------          -----   -------
+0x00      Control_status_1     0x00    STOP=0 (running), TESTC=0
+0x01      Control_status_2     0x02    TI_TP=0 (follow TF), AF=clear, TF=clear, AIE=1, TIE=0
+0x02      VL_seconds (BCD)     30      30 s, VL=0
 ...
-0x09      Minute_alarm      30      30 (enabled, AE=0)
-0x0D      CLKOUT_control    0x83    enabled at 1 Hz
+0x09      Minute_alarm (BCD)   30      30 (enabled, AE=0)
+0x0D      CLKOUT_control       0x83    enabled at 1 Hz
 ```
 
 This is the fastest way to confirm what the menu commands actually wrote, and to spot a chip that is answering I2C but holding nonsense — for example after a power-on with no battery, when the time registers are undefined and VL=1.
