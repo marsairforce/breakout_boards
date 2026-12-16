@@ -6,6 +6,14 @@ This replaces the earlier `firmware/pcf8563_test` sketch, which was a basic "are
 
 The sketch talks to the PCF8563 registers directly over `Wire` rather than using an RTC library, because the alarm registers, the AF/AIE bits, and CLKOUT are exactly the parts most libraries do not expose — and exactly the parts worth testing on a new module. Register names and bit positions follow the [NXP PCF8563 data sheet](https://www.nxp.com/docs/en/data-sheet/PCF8563.pdf).
 
+## Why a serial menu, not a test jig
+
+The obvious way to test a module like this is to build test hardware: a socket, an LCD, a rotary encoder, a buzzer, some LEDs. That is its own project — board, parts, firmware, debugging, storage — and the result is still limited by a 16x2 display. In practice the jig never gets built, and testing stays ad-hoc: set the time, read it back, hope.
+
+This sketch inverts that. The display, keyboard, and storage are borrowed from the computer already on the bench, so the test fixture is an Arduino Uno and a few wires, and the sophistication lives in firmware that is free to copy and versioned in git next to the board it tests. Adding a feature is a menu item, not a board spin — which is how this grew a decoded register dump, drift calibration, and a guided battery test instead of stopping at "are you alive".
+
+It also means the test procedure is reproducible by anyone who builds the board: same sketch, same steps, same PASS/FAIL verdicts. Plug the module in, run the acceptance sequence below, set it up, then pull it and put it in its real circuit. No stand-alone test bench to build or keep.
+
 ## Wiring
 
 ![Wiring diagram](wiring.svg)
@@ -205,15 +213,19 @@ Register  Description           Value  Decoded
 
 This is the fastest way to confirm what the menu commands actually wrote, and to spot a chip that is answering I2C but holding nonsense — for example after a power-on with no battery, when the time registers are undefined and VL=1.
 
-## A suggested test run
+## Acceptance test: a freshly built module in about 10 minutes
 
-1. Wire up as above, upload, and open the monitor. The chip should be found at `0x51`. On a module that has never been powered (or has sat without a battery), expect VL=1 and a nonsense time — that is correct behaviour, not a fault.
-2. Time options: set the date and time, then watch it tick for a few seconds (`w`).
-3. Alarm options: set an alarm two minutes ahead. Wait for the `/INT` announcement and check pin 4 of the module (or D2) with a multimeter or LED: it should be pulled low and stay low.
-4. Alarm options: show alarm and confirm AF is SET and `/INT` reads LOW, then clear AF and confirm `/INT` returns high.
-5. In Alarm options, set another alarm a minute ahead, then disable it before it fires and confirm `/INT` does not assert at the alarm time, while show alarm still shows AF set internally afterwards.
-6. Calibrate options: set CLKOUT to `32768`, probe chip pin 7 with a 10k pull-up to VDD, and check the frequency. Adjust C2 if you are calibrating. Set CLKOUT `off` when done.
-7. Battery test: with a coin cell on V_BATT, set the time, note it, remove VDD (unplug the Uno or disconnect pin 6) for a while — an hour proves the point, a week proves it properly — then reconnect and check show time in Time options. The time should have advanced by the elapsed interval and VL should still be 0.
+Work top to bottom. Each step says what you should see; if a step fails, stop there — later steps assume the earlier ones passed. You need the module, an Uno, five jumper wires, and a 3 V coin cell (or battery module) for the last step. A scope is optional.
+
+1. **Power and I2C (2 min).** Wire as above (5V, GND, A4, A5, D2), upload, open the monitor. Expect: chip found at `0x51` and the main menu. On a module that has never been powered, VL=1 and a nonsense time are correct behaviour, not a fault. *Fail here = wiring, soldering, or I2C pull-ups.*
+2. **Register dump (1 min).** Main menu `r`. Expect: all 16 registers decoded, CLKOUT enabled at 32.768 kHz (its power-on state). The raw hex of the bit-field registers may change between dumps — unused bits read back undefined on this chip; the Decoded column is what matters.
+3. **Clock runs (1 min).** Time options: set date and time, then `w` watch. Expect: time ticking once per second, menu header now showing the time, VL clear. Any key stops watch.
+4. **Alarm and /INT (2 min).** Alarm options: set an alarm two minutes ahead (the header gains an `A`). Expect: at the alarm minute, the sketch announces `/INT` asserted, the Uno built-in LED lights solid, and show alarm reports AF SET and `/INT` LOW. Clear AF; LED goes out. *This proves the alarm match, the /INT pin, and its pull-up.*
+5. **Timer pulse (1 min).** Timer options `4` (1 Hz pulse). Expect: built-in LED blinking once per second. Toggle it off with `4` again. *This proves the countdown timer and gives you a scope-friendly 1 Hz on module pin 4.* If you have a scope, this is also where you would trim C2 (see "Trimming C2 with an oscilloscope").
+6. **Battery backup and switch-over (2-3 min).** Connect the coin cell to V_BATT (pin 5, + to V_BATT, - to GND; never 5 V on V_BATT). Main menu `5`, enter `2` minutes, and follow the checklist: keep GND, /INT->D2, and battery; disconnect VDD (pin 6), SDA, and SCL. Expect: countdown in the terminal, LED solid when the alarm asserts on battery power, then reconnect as prompted and press Enter for a **PASS** verdict (AF latched, VL stayed clear). *This proves the battery switch-over circuitry, not just the chip.*
+7. **Optional, longer soak.** Set the time, unplug everything for an hour (a week proves it properly), reconnect, and check the time advanced by the elapsed interval with VL still 0.
+
+A module that passes 1-6 is ready to go into its real circuit. Set the time one last time before you pull it, and it will arrive already correct.
 
 ### Battery alarm test (main menu, 5)
 
