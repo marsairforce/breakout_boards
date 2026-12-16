@@ -1230,13 +1230,14 @@ void loop() {
     }
     if (watching || calibrating) {
       len = 0;
+      // Land back on a clean menu rather than a stale status display.
+      clearScreen();
       if (watching) {
         watching = false;
-        Serial.println(F("Watch stopped."));
       } else {
-        stopCalibrate();
+        stopCalibrate(); // summary stays visible above the menu
       }
-      printPrompt();
+      printMenu();
       // Swallow the rest of this line (usually just the Enter key).
       while (Serial.available() > 0) Serial.read();
       break;

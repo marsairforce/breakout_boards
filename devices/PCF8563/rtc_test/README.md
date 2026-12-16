@@ -78,7 +78,7 @@ PCF8563 RTC test menu
 >
 ```
 
-Type a command and press Enter. Commands that need a value prompt for it on the next line; a blank line cancels. Watch mode (`w`) clears the terminal and redraws each second, and `?` clears the terminal before reprinting the menu; both use ANSI escape codes, which the PlatformIO serial monitor passes through. A terminal without ANSI support will show the escape codes as odd characters instead. While the sketch sits at the menu it also watches `/INT`, so an alarm firing is announced as it happens:
+Type a command and press Enter. Commands that need a value prompt for it on the next line; a blank line cancels. Watch mode (`w`) clears the terminal and redraws each second, and pressing any key to stop it (or to stop calibrate mode `c`) clears the terminal and shows the menu again; `?` does the same from the menu; both use ANSI escape codes, which the PlatformIO serial monitor passes through. A terminal without ANSI support will show the escape codes as odd characters instead. While the sketch sits at the menu it also watches `/INT`, so an alarm firing is announced as it happens:
 
 ```text
 *** /INT asserted (LOW) -- alarm (or timer) fired. Menu 7 clears AF and releases the pin. ***
