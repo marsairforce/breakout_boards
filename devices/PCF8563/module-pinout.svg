@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="580" viewBox="0 0 980 580" font-family="sans-serif">
+  <rect x="0" y="0" width="980" height="580" fill="#ffffff"/>
+  <text x="490" y="40" text-anchor="middle" font-size="23" font-weight="bold" fill="#111111">PCF8563 module pinout</text>
+  <text x="490" y="66" text-anchor="middle" font-size="15" fill="#444444">Top view, component side up. Header pins are underneath, pointing down into the breadboard.</text>
+
+  <!-- Board: 18.8 x 8.6 mm, drawn to scale. Pin rows 15.24 mm apart, 2.54 mm pitch. -->
+  <rect x="170" y="110" width="639" height="294" rx="14" fill="#5b2a86" stroke="#3d1a5c" stroke-width="2"/>
+
+  <!-- Trimmer capacitor C2 (oscillator fine-tune) -->
+  <circle cx="357" cy="164" r="40" fill="#d98c8c" stroke="#a85f5f" stroke-width="2"/>
+  <circle cx="357" cy="164" r="17" fill="#c9a227" stroke="#8a6d14" stroke-width="2"/>
+  <line x1="345" y1="164" x2="369" y2="164" stroke="#8a6d14" stroke-width="4"/>
+  <text x="357" y="224" text-anchor="middle" font-size="12" fill="#ffffff">C2 trimmer</text>
+
+  <!-- Small top-side components (stylised) -->
+  <rect x="478" y="132" width="36" height="20" rx="3" fill="#222222"/>
+  <rect x="477" y="176" width="36" height="20" rx="3" fill="#8a6d3b"/>
+  <rect x="606" y="156" width="32" height="28" rx="3" fill="#222222"/>
+  <rect x="600" y="248" width="36" height="20" rx="3" fill="#222222"/>
+  <rect x="600" y="304" width="36" height="20" rx="3" fill="#222222"/>
+  <rect x="600" y="357" width="36" height="20" rx="3" fill="#222222"/>
+
+  <!-- PCF8563T SOIC-8 -->
+  <g fill="#c0c0c0">
+    <rect x="340" y="240" width="25" height="13"/><rect x="340" y="283" width="25" height="13"/>
+    <rect x="340" y="326" width="25" height="13"/><rect x="340" y="369" width="25" height="13"/>
+    <rect x="498" y="240" width="25" height="13"/><rect x="498" y="283" width="25" height="13"/>
+    <rect x="498" y="326" width="25" height="13"/><rect x="498" y="369" width="25" height="13"/>
+  </g>
+  <rect x="365" y="230" width="133" height="167" rx="6" fill="#1a1a1a" stroke="#000000" stroke-width="1.5"/>
+  <circle cx="385" cy="252" r="7" fill="#dddddd"/>
+  <text x="431" y="300" text-anchor="middle" font-size="19" font-weight="bold" fill="#eeeeee">PCF8563</text>
+  <text x="431" y="324" text-anchor="middle" font-size="13" fill="#bbbbbb">U1 (SOIC-8)</text>
+  <text x="431" y="372" text-anchor="middle" font-size="12" fill="#bbbbbb">CLKOUT (chip pin 7)</text>
+  <text x="431" y="390" text-anchor="middle" font-size="12" fill="#bbbbbb">not brought out</text>
+
+  <!-- Header pins: left row 1-3, right row 6-4 (DIP numbering) -->
+  <g>
+    <circle cx="230" cy="170" r="17" fill="#c9a227"/><circle cx="230" cy="170" r="8" fill="#222222"/>
+    <circle cx="230" cy="256" r="17" fill="#c9a227"/><circle cx="230" cy="256" r="8" fill="#222222"/>
+    <circle cx="230" cy="342" r="17" fill="#c9a227"/><circle cx="230" cy="342" r="8" fill="#222222"/>
+    <circle cx="748" cy="170" r="17" fill="#c9a227"/><circle cx="748" cy="170" r="8" fill="#222222"/>
+    <circle cx="748" cy="256" r="17" fill="#c9a227"/><circle cx="748" cy="256" r="8" fill="#222222"/>
+    <circle cx="748" cy="342" r="17" fill="#c9a227"/><circle cx="748" cy="342" r="8" fill="#222222"/>
+  </g>
+  <!-- Pin 1 marker -->
+  <path d="M 196 140 L 222 156 L 196 172 Z" fill="#c0392b"/>
+  <text x="158" y="142" text-anchor="end" font-size="13" font-weight="bold" fill="#c0392b">pin 1</text>
+
+  <!-- Left pin labels -->
+  <text x="150" y="168" text-anchor="end" font-size="19" font-weight="bold" fill="#111111">1&#160;&#160;SDA</text>
+  <text x="150" y="190" text-anchor="end" font-size="13" fill="#555555">I2C data, 4.7k pull-up</text>
+  <text x="150" y="254" text-anchor="end" font-size="19" font-weight="bold" fill="#111111">2&#160;&#160;SCL</text>
+  <text x="150" y="276" text-anchor="end" font-size="13" fill="#555555">I2C clock, 4.7k pull-up</text>
+  <text x="150" y="340" text-anchor="end" font-size="19" font-weight="bold" fill="#111111">3&#160;&#160;GND</text>
+  <text x="150" y="362" text-anchor="end" font-size="13" fill="#555555">ground</text>
+
+  <!-- Right pin labels -->
+  <text x="825" y="168" font-size="19" font-weight="bold" fill="#111111">6&#160;&#160;VDD</text>
+  <text x="825" y="190" font-size="13" fill="#555555">supply 3.3-5 V</text>
+  <text x="825" y="254" font-size="19" font-weight="bold" fill="#111111">5&#160;&#160;V_BATT</text>
+  <text x="825" y="276" font-size="13" fill="#555555">3 V coin cell +</text>
+  <text x="825" y="294" font-size="13" fill="#555555">(silk: BATT)</text>
+  <text x="825" y="340" font-size="19" font-weight="bold" fill="#111111">4&#160;&#160;/INT</text>
+  <text x="825" y="362" font-size="13" fill="#555555">active-low interrupt</text>
+  <text x="825" y="380" font-size="13" fill="#555555">10k pull-up on board</text>
+
+  <!-- Dimensions -->
+  <line x1="170" y1="432" x2="809" y2="432" stroke="#888888" stroke-width="1.5"/>
+  <line x1="170" y1="424" x2="170" y2="440" stroke="#888888" stroke-width="1.5"/>
+  <line x1="809" y1="424" x2="809" y2="440" stroke="#888888" stroke-width="1.5"/>
+  <text x="490" y="456" text-anchor="middle" font-size="14" fill="#555555">board 18.8 mm long x 8.6 mm wide &#183; pin rows 15.24 mm (0.6 in) apart &#183; 2.54 mm pin pitch</text>
+
+  <text x="490" y="492" text-anchor="middle" font-size="15" fill="#c0392b">Never connect 5 V to V_BATT (pin 5). Coin cell - goes to GND.</text>
+  <text x="490" y="518" text-anchor="middle" font-size="14" fill="#555555">32.768 kHz crystal and the battery switch-over parts are on the underside. Battery is not on the module.</text>
+  <text x="490" y="544" text-anchor="middle" font-size="14" fill="#555555">Pin numbering follows the table in README.md: 1 SDA, 2 SCL, 3 GND, 4 /INT, 5 V_BATT, 6 VDD.</text>
+</svg>
