@@ -527,6 +527,12 @@ static bool watching = false;
 static uint32_t lastWatchPrint = 0;
 static int lastIntLevel = HIGH;
 
+// ANSI escape: clear the screen and move the cursor home.  The
+// PlatformIO serial monitor passes these through to the terminal.
+static void clearScreen() {
+  Serial.print(F("\x1B[2J\x1B[H"));
+}
+
 static void printPrompt() {
   Serial.print(F("> "));
 }
@@ -536,7 +542,7 @@ static void printMenu() {
   Serial.println(F("PCF8563 RTC test menu"));
   Serial.println(F("  1  Show time"));
   Serial.println(F("  2  Set time        (YYYY-MM-DD HH:MM:SS)"));
-  Serial.println(F("  w  Watch time      (prints each second, any key stops)"));
+  Serial.println(F("  w  Watch time      (refreshes each second, any key stops)"));
   Serial.println(F("  3  Show alarm"));
   Serial.println(F("  4  Set alarm       (HH:MM [day|*] [weekday|*], or off)"));
   Serial.println(F("  5  Enable alarm    (clear AF, AIE=1: /INT on match)"));
@@ -563,8 +569,7 @@ static void handleMenuLine(const char *line) {
       return;
     case 'w':
       watching = true;
-      lastWatchPrint = 0;
-      Serial.println(F("Watching... press any key to stop."));
+      lastWatchPrint = millis() - 1000; // refresh on the next loop pass
       return;
     case '3': case 'a': showAlarm(); break;
     case '4':
@@ -584,7 +589,10 @@ static void handleMenuLine(const char *line) {
       return;
     case '9': showClkout(); break;
     case 'r': dumpRegisters(); break;
-    case '?': case 'm': case 'h': printMenu(); return;
+    case '?': case 'm': case 'h':
+      clearScreen();
+      printMenu();
+      return;
     case '\0': break; // blank line: just re-prompt
     default:
       Serial.print(F("Unknown command '"));
@@ -734,17 +742,25 @@ void setup() {
 void loop() {
   // Watch for /INT being asserted while we sit at the menu.
   int intLevel = digitalRead(INT_PIN);
-  if (intLevel == LOW && lastIntLevel == HIGH) {
+  if (intLevel == LOW && lastIntLevel == HIGH && !watching) {
+    // While watching, the refreshed display shows the /INT state
+    // instead, so this announcement would only be cleared away.
     Serial.println();
     Serial.println(F("*** /INT asserted (LOW) -- alarm (or timer) fired. "
                      "Menu 7 clears AF and releases the pin. ***"));
-    if (!watching) printPrompt();
+    printPrompt();
   }
   lastIntLevel = intLevel;
 
   if (watching && (uint32_t)(millis() - lastWatchPrint) >= 1000) {
     lastWatchPrint = millis();
+    clearScreen();
+    Serial.println(F("Watching... press any key to stop."));
     showTime();
+    if (intLevel == LOW) {
+      Serial.println(F("*** /INT asserted (LOW) -- alarm (or timer) fired. "
+                       "Stop watching, then menu 7 clears AF. ***"));
+    }
   }
 
   // Non-blocking line input, so /INT polling above keeps running

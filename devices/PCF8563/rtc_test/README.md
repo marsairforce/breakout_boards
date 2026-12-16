@@ -61,7 +61,7 @@ On startup the sketch probes the chip at I2C address `0x51`, prints the current 
 PCF8563 RTC test menu
   1  Show time
   2  Set time        (YYYY-MM-DD HH:MM:SS)
-  w  Watch time      (prints each second, any key stops)
+  w  Watch time      (refreshes each second, any key stops)
   3  Show alarm
   4  Set alarm       (HH:MM [day|*] [weekday|*], or off)
   5  Enable alarm    (clear AF, AIE=1: /INT on match)
@@ -74,7 +74,7 @@ PCF8563 RTC test menu
 >
 ```
 
-Type a command and press Enter. Commands that need a value prompt for it on the next line; a blank line cancels. While the sketch sits at the menu it also watches `/INT`, so an alarm firing is announced as it happens:
+Type a command and press Enter. Commands that need a value prompt for it on the next line; a blank line cancels. Watch mode (`w`) clears the terminal and redraws each second, and `?` clears the terminal before reprinting the menu; both use ANSI escape codes, which the PlatformIO serial monitor passes through. A terminal without ANSI support will show the escape codes as odd characters instead. While the sketch sits at the menu it also watches `/INT`, so an alarm firing is announced as it happens:
 
 ```text
 *** /INT asserted (LOW) -- alarm (or timer) fired. Menu 7 clears AF and releases the pin. ***
