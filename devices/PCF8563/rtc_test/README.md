@@ -48,10 +48,10 @@ From this folder:
 ```sh
 pio run              # build
 pio run -t upload    # upload to the Uno
-pio device monitor --raw   # serial menu, 115200 baud
+pio device monitor   # serial menu, 115200 baud
 ```
 
-Or open this folder in VS Code with the PlatformIO extension and use its build / upload buttons, then run `pio device monitor --raw` in the VS Code terminal: without `--raw` the monitor filters the output and the ANSI clear-screen sequences used by watch mode, calibrate mode and `?` do not reach the terminal. `platformio.ini` sets `monitor_speed = 115200` and `monitor_echo = yes`, so what you type is echoed back in the terminal. If you use a different serial terminal, set it to 115200 baud and turn local echo on.
+Or open this folder in VS Code with the PlatformIO extension and use its build / upload / monitor buttons. `platformio.ini` sets `monitor_speed = 115200`, `monitor_echo = yes` (what you type is echoed back in the terminal) and `monitor_raw = yes`: without raw mode the monitor filters the output and the ANSI clear-screen sequences used by watch mode, calibrate mode and `?` never reach the VS Code terminal. Running `pio device monitor --raw` by hand is the equivalent if you use your own configuration. If you use a different serial terminal, set it to 115200 baud and turn local echo on.
 
 ## The menu
 
@@ -78,7 +78,7 @@ PCF8563 RTC test menu
 >
 ```
 
-Type a command and press Enter. Commands that need a value prompt for it on the next line; a blank line cancels. Watch mode (`w`) clears the terminal and redraws each second, and pressing any key to stop it (or to stop calibrate mode `c`) clears the terminal and shows the menu again; `?` does the same from the menu; both use ANSI escape codes, so run the PlatformIO monitor with `--raw` (see above) or the sequences are filtered out before they reach the terminal. A terminal without ANSI support will show the escape codes as odd characters instead. The Uno's built-in LED (D13) mirrors `/INT`: an interrupt on D2 catches assertions, so the LED is solid while `/INT` is held low (alarm or one-shot timer) and flashes once a second with the menu `p` calibration pulse, each flash stretched to about 120 ms so the 15.6 ms pulse is visible. While the sketch sits at the menu it also watches `/INT`, so an alarm firing is announced as it happens:
+Type a command and press Enter. Commands that need a value prompt for it on the next line; a blank line cancels. Watch mode (`w`) clears the terminal and redraws each second, and pressing any key to stop it (or to stop calibrate mode `c`) clears the terminal and shows the menu again; `?` does the same from the menu; both use ANSI escape codes, which is why `platformio.ini` sets `monitor_raw = yes` — without raw mode the sequences are filtered out before they reach the terminal. A terminal without ANSI support will show the escape codes as odd characters instead. The Uno's built-in LED (D13) mirrors `/INT`: an interrupt on D2 catches assertions, so the LED is solid while `/INT` is held low (alarm or one-shot timer) and flashes once a second with the menu `p` calibration pulse, each flash stretched to about 120 ms so the 15.6 ms pulse is visible. While the sketch sits at the menu it also watches `/INT`, so an alarm firing is announced as it happens:
 
 ```text
 *** /INT asserted (LOW) -- alarm (or timer) fired. Menu 7 clears AF and releases the pin. ***
@@ -210,5 +210,5 @@ Menu `r` dumps all 16 registers (`0x00`–`0x0F`) in hex with their names. This 
 - **Alarm never fires** — check menu 3: at least one field must be enabled, AIE must be on for `/INT` to move, and remember the alarm fires when the time increments *into* the match, so an alarm set for the current minute is a tomorrow alarm. Also confirm the clock itself is running (menu `w`); a frozen clock never reaches the alarm.
 - **`/INT` is stuck low** — AF is almost certainly still set. Menu 7 clears it. If it immediately re-asserts, check whether a timer interrupt is also driving the pin (TF/TIE in the register dump); menu `t`, then `off`, stops the countdown timer and releases its hold on the pin.
 - **Nothing on CLKOUT** — it is open-drain and not on a module pin. Probe chip pin 7 with a pull-up to VDD, and confirm menu 9 says CLKOUT is enabled at the rate you expect.
-- **Watch mode scrolls instead of clearing, or `?` does not clear** — the ANSI clear-screen sequences are being filtered. Run the monitor as `pio device monitor --raw`, especially in the VS Code terminal.
+- **Watch mode scrolls instead of clearing, or `?` does not clear** — the ANSI clear-screen sequences are being filtered. Check `monitor_raw = yes` is in `platformio.ini` (or pass `--raw` to `pio device monitor`), especially in the VS Code terminal.
 - **Typed input is invisible** — your terminal is not echoing. The PlatformIO monitor is configured with `monitor_echo = yes`; other terminals need local echo turned on.
