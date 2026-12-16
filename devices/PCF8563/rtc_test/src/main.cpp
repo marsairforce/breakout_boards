@@ -1378,6 +1378,15 @@ static void printMenuHeader(const __FlashStringHelper *title)
     Serial.print(F("  "));
     printTime(now, false);
   }
+  // An "A" after the time when an alarm is armed: at least one alarm
+  // field enabled and AIE on, so a match will drive /INT.
+  Alarm a;
+  uint8_t control2;
+  if (readAlarm(a, control2) && anyAlarmFieldEnabled(a) &&
+      (control2 & CTRL2_AIE))
+  {
+    Serial.print(F("  A"));
+  }
   Serial.println();
 }
 

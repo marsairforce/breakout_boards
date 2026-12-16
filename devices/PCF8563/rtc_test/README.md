@@ -58,7 +58,7 @@ Or open this folder in VS Code with the PlatformIO extension and use its build /
 On startup the sketch probes the chip at I2C address `0x51`, prints the current time, alarm setting, and CLKOUT setting, then shows the menu. It deliberately does **not** set the time automatically: silently overwriting the clock on every reset would hide the battery-backup and voltage-low behaviour this sketch exists to observe.
 
 ```text
-PCF8563 RTC test menu  2026-12-16 Wed 13:05:30
+PCF8563 RTC test menu  2026-12-16 Wed 13:05:30  A
   1  Time options
   2  Alarm options
   3  Timer options
@@ -68,7 +68,7 @@ PCF8563 RTC test menu  2026-12-16 Wed 13:05:30
 >
 ```
 
-Once the time has been set (VL clear), the current date and time are shown on the menu title line, on the main menu and every submenu. Each submenu is numbered the same way, with `b` for back and `?` to redraw:
+Once the time has been set (VL clear), the current date and time are shown on the menu title line, on the main menu and every submenu, followed by an `A` when an alarm is armed (at least one alarm field enabled and AIE on, so a match will drive `/INT`). Each submenu is numbered the same way, with `b` for back and `?` to redraw:
 
 - **Time options** — show time; set the date and time; set the date only; set the time only; watch time (`w`)
 - **Alarm options** — show, set, enable, disable, clear AF
