@@ -2,7 +2,7 @@
 
 A menu-driven serial test sketch for the [DS1307 breakout board](../README.md), running on an Arduino Uno under PlatformIO.
 
-The sketch talks to the DS1307 registers directly over `Wire` rather than using an RTC library, because the control register (SQW/OUT) and the 56 bytes of battery-backed NVRAM are exactly the parts most libraries do not expose — and exactly the parts worth testing on a new module. Register names and bit positions follow the [Analog Devices DS1307 data sheet](https://www.analog.com/media/en/technical-documentation/data-sheets/DS1307.pdf).
+The sketch talks to the DS1307 registers directly over `Wire` rather than using an RTC library, because the control register (SQW/OUT) and the 56 bytes of battery-backed NVRAM are exactly the parts most libraries do not expose — and exactly the parts worth testing on a new module. Register names and bit positions follow the [DS1307 data sheet](../doc/DS1307.pdf) in this repo.
 
 ## Why a serial menu, not a test jig
 

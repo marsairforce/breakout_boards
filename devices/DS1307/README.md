@@ -38,7 +38,7 @@ The KiCad project for schematic and PCB layout is in this folder (`ds1307_breako
 
 ## Specs
 
-* The [DS1307](https://www.analog.com/media/en/technical-documentation/data-sheets/DS1307.pdf) Real-Time Clock IC (I2C, 5 V)
+* The DS1307 Real-Time Clock IC (I2C, 5 V) — [data sheet](doc/DS1307.pdf) in this repo ([Analog Devices original](https://www.analog.com/media/en/technical-documentation/data-sheets/DS1307.pdf))
 * I2C address `0x68`, up to 100 kHz
 * Clock/calendar: seconds through years, leap-year compensation, 12/24-hour mode
 * Programmable square-wave output: 1 Hz, 4.096 kHz, 8.192 kHz, 32.768 kHz

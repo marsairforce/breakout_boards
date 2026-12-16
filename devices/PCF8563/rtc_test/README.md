@@ -4,7 +4,7 @@ A menu-driven serial test sketch for the [PCF8563 breakout board](../README.md),
 
 This replaces the earlier `firmware/pcf8563_test` sketch, which was a basic "are you alive" ping that set and read the time. It has moved here so the test firmware lives with the device it tests, and it has grown into a small terminal interface for exercising the whole chip: time, alarm, `/INT`, and CLKOUT.
 
-The sketch talks to the PCF8563 registers directly over `Wire` rather than using an RTC library, because the alarm registers, the AF/AIE bits, and CLKOUT are exactly the parts most libraries do not expose — and exactly the parts worth testing on a new module. Register names and bit positions follow the [NXP PCF8563 data sheet](https://www.nxp.com/docs/en/data-sheet/PCF8563.pdf).
+The sketch talks to the PCF8563 registers directly over `Wire` rather than using an RTC library, because the alarm registers, the AF/AIE bits, and CLKOUT are exactly the parts most libraries do not expose — and exactly the parts worth testing on a new module. Register names and bit positions follow the [PCF8563 data sheet](../doc/PCF8563.pdf) in this repo.
 
 ## Why a serial menu, not a test jig
 
