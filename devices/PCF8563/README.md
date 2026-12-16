@@ -31,7 +31,7 @@ There is an /INT output pin that is pulled down (active low) when the RTC fires 
 
 The PCF8563 does not have a separate pin for battery power. Thus we need to provide our own circuit to isolate the main circuit power from the battery power to prevent the battery from back-powering the circuit and from the circuit putting power into the battery. Oddly this was most of the effort of this breakout board.
 
-My previous RTC design had the battery holder not on the module, requiring you to place your own battery. I kept that here again. I did create a separate CR1220 breakout board too. so the SMD battery holder bracket could be conveniently attached to a breadboard. See that breakout in its folder.
+My previous RTC design had the battery holder not on the module, requiring you to place your own battery. I kept that here again. I did create a separate [CR1220 breakout board](../CR1220/README.md) too. so the SMD battery holder bracket could be conveniently attached to a breadboard. See that breakout in its folder.
 
 ## Module
 

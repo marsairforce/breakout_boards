@@ -22,7 +22,7 @@ This design originally lived in its own repository (`ds1307_breakout`, now archi
 | Pin | Name | Notes |
 | --- | --- | --- |
 | 1 | SQW | Square-wave / OUT pin. Open-drain: needs a pull-up to VCC to go high. |
-| 2 | VBAT | Backup battery input. 3 V coin cell, + to VBAT, − to GND. Battery is not on the module. **Never connect 5 V to VBAT.** |
+| 2 | VBAT | Backup battery input. 3 V coin cell, + to VBAT, − to GND. Battery is not on the module — see the [CR1220 coin cell breakout](../CR1220/README.md) in this repo. **Never connect 5 V to VBAT.** |
 | 3 | GND | Ground |
 | 4 | SDA | I2C data. 4.7 kΩ pull-up on module. |
 | 5 | SCL | I2C clock. 4.7 kΩ pull-up on module. |

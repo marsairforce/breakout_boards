@@ -1,16 +1,10 @@
-# A PCF85063 Realtime Clock Breakout Board
+# CR1220 coin cell breakout
 
-> This was originally its own project but then I started storing 'devices' in this breakout boards project.
+A CR1220 (3 V lithium coin cell) in a surface-mount holder (Adam Tech BH-122A-5 footprint), brought out on a 2-pin header so the SMD battery holder can be conveniently attached to a breadboard:
 
-This is a popular and low cost real time clock.
+| Pin | Signal |
+| --- | --- |
+| 1 | V_BATT (cell +) |
+| 2 | GND (cell −) |
 
-## Enhancements from the last module
-
-I created a DS1307 breakout board years ago. But it did not have a battery clip. And that module only works with 5V.
-
-- PCF85063ATL operates on wide voltage range, will support 3.3V microcontrollers as well as 5V microcontrollers.
-- Breakout board now contains a battery clip.
-- Uses a low leakage current diode and power switch to help the battery to last longer.
-- Single 6 pin header. Not the dual row headers thing I had before.
-
-![schematic](./doc/20260909_193053.png)
+For powering the V_BATT / VBAT pin of the RTC modules in this repo — [PCF8563](../PCF8563/README.md) and [DS1307](../DS1307/README.md) — while their main supply is off, so they keep time (and, on the DS1307, NVRAM contents) through a power loss. Never connect 5 V to a module's battery pin; this board is the 3 V source for it.
