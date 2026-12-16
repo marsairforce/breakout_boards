@@ -2,6 +2,8 @@
 
 ![built](./doc/20261103_001303.png)
 
+![all three built modules, top and underside](./doc/20261103_001244.png)
+
 I had first made a breakout board for the PCF85063.
 
 - This is the newer part.
