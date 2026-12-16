@@ -63,6 +63,7 @@ PCF8563 RTC test menu  2026-12-16 Wed 13:05:30  A
   2  Alarm options
   3  Timer options
   4  Calibrate options
+  5  Battery alarm test (guided)
   r  Dump all registers
   ?  This menu
 >
@@ -74,6 +75,7 @@ Once the time has been set (VL clear), the current date and time are shown on th
 - **Alarm options** — show, set, enable, disable, clear AF
 - **Timer options** — set timer (`t`), show timer (`u`), stop timer (`x`), 1 Hz pulse (`p`)
 - **Calibrate options** — calibrate drift (`c`), 1 Hz pulse (`p`), set/show CLKOUT
+- **Battery alarm test** — guided test that the alarm asserts /INT while the RTC runs on its backup battery with VDD removed
 
 Type a command and press Enter. A bare Enter at any menu clears the terminal and redraws that menu (refreshing the time in the header). Commands that need a value prompt for it on the next line; a blank line there cancels. Watch mode (`w`) clears the terminal and redraws each second, and pressing any key to stop it (or to stop calibrate mode) clears the terminal and shows the submenu again; `?` does the same from the menu; both use ANSI escape codes, which is why `platformio.ini` sets `monitor_raw = yes` — without raw mode the sequences are filtered out before they reach the terminal. A terminal without ANSI support will show the escape codes as odd characters instead. The Uno's built-in LED (D13) mirrors `/INT`: an interrupt on D2 catches assertions, so the LED is solid while `/INT` is held low (alarm or one-shot timer) and flashes once a second with the 1 Hz calibration pulse, each flash stretched to about 120 ms so the 15.6 ms pulse is visible. While the sketch sits at the menu it also watches `/INT`, so an alarm firing is announced as it happens:
 
@@ -212,6 +214,10 @@ This is the fastest way to confirm what the menu commands actually wrote, and to
 5. In Alarm options, set another alarm a minute ahead, then disable it before it fires and confirm `/INT` does not assert at the alarm time, while show alarm still shows AF set internally afterwards.
 6. Calibrate options: set CLKOUT to `32768`, probe chip pin 7 with a 10k pull-up to VDD, and check the frequency. Adjust C2 if you are calibrating. Set CLKOUT `off` when done.
 7. Battery test: with a coin cell on V_BATT, set the time, note it, remove VDD (unplug the Uno or disconnect pin 6) for a while — an hour proves the point, a week proves it properly — then reconnect and check show time in Time options. The time should have advanced by the elapsed interval and VL should still be 0.
+
+### Battery alarm test (main menu, 5)
+
+Proves the RTC, running on its backup battery with VDD removed, still asserts /INT when the alarm matches. The sketch sets an alarm 1–10 minutes out (your choice), prints a wiring checklist — keep GND, /INT->D2 and the battery; disconnect VDD (module pin 6), SDA (A4) and SCL (A5) so there is no phantom power through the I2C pull-ups — then watches /INT with a countdown. D2's internal pull-up to the Uno's 5 V is what /INT pulls against: a separate supply from the coin cell, so the pull-up current never touches the battery. When /INT asserts (built-in LED solid), reconnect VDD/SDA/SCL and press Enter; the sketch verifies AF latched and VL stayed clear, clears AF, and prints a PASS/FAIL verdict. `q` cancels.
 
 ## Troubleshooting
 

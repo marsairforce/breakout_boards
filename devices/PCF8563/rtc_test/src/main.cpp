@@ -1512,7 +1512,10 @@ enum Mode : uint8_t
   MODE_SET_TIME_ONLY,
   MODE_SET_ALARM,
   MODE_SET_CLKOUT,
-  MODE_SET_TIMER
+  MODE_SET_TIMER,
+  MODE_BATTERY_MINUTES,   // guided battery-alarm test: ask how long
+  MODE_BATTERY_WAIT,      // ...wires pulled, watching /INT
+  MODE_BATTERY_RECONNECT  // ...asserted/timeout, waiting for reconnect
 };
 static Mode mode = MODE_MENU;
 
@@ -1617,6 +1620,7 @@ static void printMenu()
     Serial.println(F("  2  Alarm options"));
     Serial.println(F("  3  Timer options"));
     Serial.println(F("  4  Calibrate options"));
+    Serial.println(F("  5  Battery alarm test (guided)"));
     Serial.println(F("  r  Dump all registers"));
     Serial.println(F("  ?  This menu"));
     break;
@@ -1684,6 +1688,238 @@ static void toggleCalibPulse()
   }
 }
 
+
+// ------------------------------------------------------------------
+// Guided battery-alarm test
+//
+// Proves the RTC, running on its backup battery with VDD removed,
+// still asserts /INT when the alarm matches.  The host side needs
+// only a pull-up on /INT (D2's internal pull-up to the Uno's 5 V
+// does nicely, and is a separate supply from the coin cell, so the
+// pull-up current never touches the battery).
+// ------------------------------------------------------------------
+
+static uint32_t battStartMs = 0;
+static uint32_t battExpectedMs = 0; // until the alarm minute
+static uint32_t battLastReportMs = 0;
+static bool battAsserted = false;
+static bool battCancelled = false;
+static uint32_t battAssertedAfterMs = 0;
+
+static void startBatteryTestPrompt()
+{
+  DateTime now;
+  if (!readTime(now))
+  {
+    i2cError();
+    printPrompt();
+    return;
+  }
+  if (now.vl)
+  {
+    Serial.println(F("VL is set: set the date and time first "
+                     "(Time options), then run this test."));
+    printPrompt();
+    return;
+  }
+  Serial.println(F("Battery alarm test: the sketch sets an alarm a few "
+                   "minutes out, you pull the module's VDD (and SDA/SCL), "
+                   "and we watch /INT.  The RTC runs on its backup "
+                   "battery; D2's internal pull-up to the Uno's 5 V is "
+                   "what /INT pulls against."));
+  Serial.println(F("Minutes until the alarm, 1-10 (blank cancels):"));
+  mode = MODE_BATTERY_MINUTES;
+  printPrompt();
+}
+
+static void handleBatteryMinutesLine(const char *line)
+{
+  mode = MODE_MENU;
+  if (line[0] == '\0')
+  {
+    Serial.println(F("Cancelled."));
+    printPrompt();
+    return;
+  }
+  const char *p = line;
+  long minutes;
+  skipSpaces(p);
+  if (!parseUint(p, minutes) || minutes < 1 || minutes > 10)
+  {
+    Serial.println(F("Enter a whole number of minutes, 1-10."));
+    printPrompt();
+    return;
+  }
+  DateTime now;
+  if (!readTime(now) || now.vl)
+  {
+    i2cError();
+    printPrompt();
+    return;
+  }
+  // Alarm fires at second 00 of the target minute.
+  long total = (long)now.hour * 60 + now.minute + minutes;
+  uint8_t alarmHour = (uint8_t)((total / 60) % 24);
+  uint8_t alarmMinute = (uint8_t)(total % 60);
+  long dayOffset = total / (24 * 60);
+  Alarm a;
+  a.minute = alarmMinute;
+  a.minuteEn = true;
+  a.hour = alarmHour;
+  a.hourEn = true;
+  a.weekday = 0;
+  a.weekdayEn = false;
+  a.dayEn = dayOffset > 0;
+  a.day = now.day;
+  uint16_t year = now.year;
+  uint8_t month = now.month;
+  while (dayOffset-- > 0)
+  {
+    a.day++;
+    if (a.day > daysInMonth(year, month))
+    {
+      a.day = 1;
+      if (++month > 12)
+      {
+        month = 1;
+        year++;
+      }
+    }
+  }
+  if (!writeAlarm(a) || !updateControl2(true, 1))
+  {
+    i2cError();
+    printPrompt();
+    return;
+  }
+  battStartMs = millis();
+  battLastReportMs = battStartMs;
+  battExpectedMs = (uint32_t)(minutes * 60 - now.second) * 1000UL;
+  battAsserted = false;
+  battCancelled = false;
+  Serial.print(F("Alarm set for "));
+  print2(alarmHour);
+  Serial.print(':');
+  print2(alarmMinute);
+  Serial.println(F(" (AF cleared, AIE on).  Now:"));
+  Serial.println(F("  1. Keep GND, /INT->D2 and the backup battery "
+                   "connected."));
+  Serial.println(F("  2. Disconnect VDD (module pin 6) from the Uno 5 V."));
+  Serial.println(F("  3. Disconnect SDA (A4) and SCL (A5) too, so there "
+                   "is no phantom power through the I2C pull-ups."));
+  Serial.println(F("The RTC is now on battery alone and will not answer "
+                   "I2C.  Watching /INT; the built-in LED lights when it "
+                   "asserts.  Type q then Enter to cancel."));
+  mode = MODE_BATTERY_WAIT;
+  printPrompt();
+}
+
+static void batteryReconnectPrompt()
+{
+  Serial.println(F("Reconnect VDD (pin 6), SDA (A4) and SCL (A5), "
+                   "then press Enter to verify (q quits)."));
+  mode = MODE_BATTERY_RECONNECT;
+  printPrompt();
+}
+
+// Called from loop() while the guided test is waiting on /INT.
+static void pollBatteryTest()
+{
+  if (mode != MODE_BATTERY_WAIT)
+    return;
+  uint32_t now = millis();
+  if (digitalRead(INT_PIN) == LOW)
+  {
+    battAsserted = true;
+    battAssertedAfterMs = now - battStartMs;
+    Serial.println();
+    Serial.print(F("*** /INT asserted after "));
+    Serial.print(battAssertedAfterMs / 1000);
+    Serial.println(F(" s, with the RTC on battery power. ***"));
+    batteryReconnectPrompt();
+    return;
+  }
+  if ((uint32_t)(now - battStartMs) > battExpectedMs + 60000UL)
+  {
+    Serial.println();
+    Serial.println(F("*** No /INT assertion 60 s past the alarm minute. ***"));
+    batteryReconnectPrompt();
+    return;
+  }
+  if ((uint32_t)(now - battLastReportMs) >= 10000UL)
+  {
+    battLastReportMs = now;
+    long remaining =
+        (long)((battExpectedMs - (now - battStartMs)) / 1000);
+    Serial.print(F("Waiting for /INT... about "));
+    Serial.print(remaining > 0 ? remaining : 0);
+    Serial.println(F(" s to the alarm minute."));
+    printPrompt();
+  }
+}
+
+static void handleBatteryWaitLine(const char *line)
+{
+  if (line[0] == 'q' || line[0] == 'Q')
+  {
+    battCancelled = true;
+    Serial.println(F("Test cancelled."));
+    batteryReconnectPrompt();
+  }
+  else
+  {
+    Serial.println(F("Still watching /INT (q then Enter cancels)."));
+    printPrompt();
+  }
+}
+
+static void handleBatteryReconnectLine(const char *line)
+{
+  if (line[0] == 'q' || line[0] == 'Q')
+  {
+    mode = MODE_MENU;
+    Serial.println(F("Test abandoned; AF may still be set "
+                     "(Alarm options clears it)."));
+    printMenu();
+    return;
+  }
+  DateTime now;
+  uint8_t control2;
+  if (!readTime(now) || !readReg(REG_CONTROL2, control2))
+  {
+    Serial.println(F("RTC still not answering on I2C.  Check VDD, "
+                     "SDA and SCL are reconnected, then press Enter "
+                     "again (q quits)."));
+    printPrompt();
+    return;
+  }
+  bool af = (control2 & CTRL2_AF) != 0;
+  Serial.print(F("RTC back on I2C.  Clock reads "));
+  printTime(now);
+  Serial.print(F("AF="));
+  Serial.print(af ? F("SET") : F("clear"));
+  Serial.print(F(", VL="));
+  Serial.println(now.vl ? F("1") : F("0"));
+  updateControl2(true, -1); // clear AF, release /INT
+  if (battCancelled)
+    Serial.println(F("Verdict: cancelled, no result."));
+  else if (battAsserted && af && !now.vl)
+    Serial.println(F("Verdict: PASS -- alarm asserted /INT on battery "
+                     "power, AF latched, clock kept time (VL clear)."));
+  else if (battAsserted && af)
+    Serial.println(F("Verdict: /INT asserted and AF latched, but VL "
+                     "is set -- the battery did not hold the supply "
+                     "cleanly.  Check V_BATT and the switch-over."));
+  else if (battAsserted)
+    Serial.println(F("Verdict: /INT asserted but AF is clear -- "
+                     "something else pulled the pin down."));
+  else
+    Serial.println(F("Verdict: FAIL -- no /INT assertion.  Check the "
+                     "battery on V_BATT, GND, and /INT->D2 wiring."));
+  mode = MODE_MENU;
+  printMenu();
+}
+
 // Returns true if the command was handled (prompt already printed or
 // a submenu/prompt entered); false to fall through to the shared
 // ?, b, blank and unknown handling.
@@ -1705,6 +1941,9 @@ static bool handlePageCommand(char cmd)
       return true;
     case '4':
       gotoPage(PAGE_CALIBRATE);
+      return true;
+    case '5':
+      startBatteryTestPrompt();
       return true;
     case 'r':
       dumpRegisters();
@@ -2116,6 +2355,15 @@ static void handleLine(char *line)
   case MODE_SET_TIMER:
     handleSetTimerLine(line);
     break;
+  case MODE_BATTERY_MINUTES:
+    handleBatteryMinutesLine(line);
+    break;
+  case MODE_BATTERY_WAIT:
+    handleBatteryWaitLine(line);
+    break;
+  case MODE_BATTERY_RECONNECT:
+    handleBatteryReconnectLine(line);
+    break;
   }
 }
 
@@ -2173,11 +2421,12 @@ void setup()
 void loop()
 {
   updateLed();
+  pollBatteryTest();
 
   // Watch for /INT being asserted while we sit at the menu.
   int intLevel = digitalRead(INT_PIN);
   if (intLevel == LOW && lastIntLevel == HIGH && !watching && !calibrating &&
-      !timerCalibPulse)
+      !timerCalibPulse && mode == MODE_MENU)
   {
     // While watching, the refreshed display shows the /INT state
     // instead, so this announcement would only be cleared away.
