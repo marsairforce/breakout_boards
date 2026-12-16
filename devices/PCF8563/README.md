@@ -73,7 +73,7 @@ A few things that catch people out:
 
 - The alarm fires when the time *increments into* the match, and only when every enabled alarm field matches at once. Setting an alarm for the current minute does not fire it immediately. Once fired, `AF` holds `/INT` low (if `AIE` is on) until software clears `AF`.
 - Read or write the time registers `0x02`–`0x08` in a single burst access, as the data sheet requires. Separate accesses can straddle a rollover and give a torn date/time, and the counters are frozen during the access, so keep it well under a second.
-- Bits marked unused in the data sheet should be written as 0.
+- Bits marked unused in the data sheet should be written as 0 — and do not read back as 0. On real silicon they return undefined values that change between reads (observed on the bench: `CLKOUT_control` reading `0xC0`, then `0xD4`, then `0xA0` with nothing written in between; same for `Timer_control` and the top bits of `Control_status_2`). Always mask to the implemented bits; never compare a raw register byte for equality.
 - Full details are in the [NXP PCF8563 data sheet](https://www.nxp.com/docs/en/data-sheet/PCF8563.pdf), section 8.
 
 ## Test sketch
