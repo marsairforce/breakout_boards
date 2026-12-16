@@ -564,7 +564,7 @@ static void handleMenuLine(const char *line) {
     case 'w':
       watching = true;
       lastWatchPrint = 0;
-      Serial.println(F("Watching... press any key + Enter to stop."));
+      Serial.println(F("Watching... press any key to stop."));
       return;
     case '3': case 'a': showAlarm(); break;
     case '4':
@@ -754,6 +754,12 @@ void loop() {
   static uint8_t len = 0;
   while (Serial.available() > 0) {
     char c = (char)Serial.read();
+    if (watching && (c == '\r' || c == '\n')) {
+      // Ignore line endings: the Enter that submitted the 'w' command
+      // arrives as CR/LF after watching has already started, and must
+      // not be mistaken for the keypress that stops the watch.
+      continue;
+    }
     if (watching) {
       watching = false;
       len = 0;
