@@ -235,7 +235,7 @@ static bool readTime(DateTime &now)
   return true;
 }
 
-static void printTime(const DateTime &now)
+static void printTime(const DateTime &now, bool newline = true)
 {
   Serial.print(now.year);
   Serial.print('-');
@@ -254,7 +254,8 @@ static void printTime(const DateTime &now)
   {
     Serial.print(F("  [VL=1: time not guaranteed, please set it]"));
   }
-  Serial.println();
+  if (newline)
+    Serial.println();
 }
 
 static void showTime()
@@ -412,7 +413,7 @@ static void enableAlarm()
   if (!anyAlarmFieldEnabled(a))
   {
     Serial.println(F("Nothing to enable: no alarm fields are set. "
-                     "Use menu 4 to set an alarm first."));
+                     "Use Alarm options to set an alarm first."));
     return;
   }
   // Clear any stale AF first, then let AF drive /INT.
@@ -430,7 +431,7 @@ static void disableAlarm()
 {
   // AIE=0 stops /INT being driven and clearing AF releases the pin if
   // it is currently asserted.  The alarm registers are left alone, so
-  // menu 5 can re-enable the same alarm.  (AF will still be set
+  // Alarm options can re-enable the same alarm.  (AF will still be set
   // internally on a match; it just will not reach the pin.)
   if (!updateControl2(true, 0))
   {
@@ -593,6 +594,62 @@ static bool parseDateTime(const char *line, DateTime &t)
   t.second = (uint8_t)second;
   t.weekday = weekdayFor(t.year, t.month, t.day);
   t.vl = false;
+  return true;
+}
+
+// "2026-12-16" -- date only, for setting the date without touching
+// the time of day.
+static bool parseDate(const char *line, uint16_t &year, uint8_t &month,
+                      uint8_t &day)
+{
+  const char *p = line;
+  long y, m, d;
+  skipSpaces(p);
+  if (!parseUint(p, y) || *p++ != '-')
+    return false;
+  if (!parseUint(p, m) || *p++ != '-')
+    return false;
+  if (!parseUint(p, d))
+    return false;
+  skipSpaces(p);
+  if (*p != '\0')
+    return false;
+  if (y < 2000 || y > 2099 || m < 1 || m > 12)
+    return false;
+  if (d < 1 || d > daysInMonth((uint16_t)y, (uint8_t)m))
+    return false;
+  year = (uint16_t)y;
+  month = (uint8_t)m;
+  day = (uint8_t)d;
+  return true;
+}
+
+// "13:05:30" or "13:05" -- time of day only, for setting the time
+// without touching the date.
+static bool parseTimeOfDay(const char *line, uint8_t &hour, uint8_t &minute,
+                           uint8_t &second)
+{
+  const char *p = line;
+  long h, m, s = 0;
+  skipSpaces(p);
+  if (!parseUint(p, h) || *p++ != ':')
+    return false;
+  if (!parseUint(p, m))
+    return false;
+  if (*p == ':')
+  {
+    p++;
+    if (!parseUint(p, s))
+      return false;
+  }
+  skipSpaces(p);
+  if (*p != '\0')
+    return false;
+  if (h > 23 || m > 59 || s > 59)
+    return false;
+  hour = (uint8_t)h;
+  minute = (uint8_t)m;
+  second = (uint8_t)s;
   return true;
 }
 
@@ -1233,12 +1290,25 @@ static void pollCalibrate()
 enum Mode : uint8_t
 {
   MODE_MENU,
-  MODE_SET_TIME,
+  MODE_SET_DATETIME,
+  MODE_SET_DATE,
+  MODE_SET_TIME_ONLY,
   MODE_SET_ALARM,
   MODE_SET_CLKOUT,
   MODE_SET_TIMER
 };
 static Mode mode = MODE_MENU;
+
+// Which menu page is showing: the main menu or one of its submenus.
+enum MenuPage : uint8_t
+{
+  PAGE_MAIN,
+  PAGE_TIME,
+  PAGE_ALARM,
+  PAGE_TIMER,
+  PAGE_CALIBRATE
+};
+static MenuPage page = PAGE_MAIN;
 static bool watching = false;
 static uint32_t lastWatchPrint = 0;
 static int lastIntLevel = HIGH;
@@ -1292,27 +1362,238 @@ static void printPrompt()
   Serial.print(F("> "));
 }
 
-static void printMenu()
+static void printMenuHeader(const __FlashStringHelper *title)
 {
   Serial.println();
-  Serial.println(F("PCF8563 RTC test menu"));
-  Serial.println(F("  1  Show time"));
-  Serial.println(F("  2  Set time        (YYYY-MM-DD HH:MM:SS)"));
-  Serial.println(F("  w  Watch time      (refreshes each second, any key stops)"));
-  Serial.println(F("  3  Show alarm"));
-  Serial.println(F("  4  Set alarm       (HH:MM [day|*] [weekday|*], or off)"));
-  Serial.println(F("  5  Enable alarm    (clear AF, AIE=1: /INT on match)"));
-  Serial.println(F("  6  Disable alarm   (AIE=0, clear AF; setting kept)"));
-  Serial.println(F("  7  Clear alarm flag AF (release /INT)"));
-  Serial.println(F("  8  Set CLKOUT      (off, 32768, 1024, 32, or 1 Hz)"));
-  Serial.println(F("  9  Show CLKOUT"));
-  Serial.println(F("  r  Dump all registers"));
-  Serial.println(F("  c  Calibrate       (drift vs millis(), any key stops)"));
-  Serial.println(F("  t  Set timer       (90, 1.5m repeat, 5 once, raw, off)"));
-  Serial.println(F("  u  Show timer"));
-  Serial.println(F("  p  1 Hz pulse      (/INT calibration pulse, toggles)"));
-  Serial.println(F("  ?  This menu"));
+  Serial.print(F("PCF8563 RTC test menu"));
+  if (title != nullptr)
+  {
+    Serial.print(F(" - "));
+    Serial.print(title);
+  }
+  // Once the time has been set (VL clear), show it on the title line.
+  DateTime now;
+  if (readTime(now) && !now.vl)
+  {
+    Serial.print(F("  "));
+    printTime(now, false);
+  }
+  Serial.println();
+}
+
+static void printMenu()
+{
+  switch (page)
+  {
+  case PAGE_MAIN:
+    printMenuHeader(nullptr);
+    Serial.println(F("  1  Time options"));
+    Serial.println(F("  2  Alarm options"));
+    Serial.println(F("  3  Timer options"));
+    Serial.println(F("  4  Calibrate options"));
+    Serial.println(F("  r  Dump all registers"));
+    Serial.println(F("  ?  This menu"));
+    break;
+  case PAGE_TIME:
+    printMenuHeader(F("Time options"));
+    Serial.println(F("  1  Show time"));
+    Serial.println(F("  2  Set the date and time  (YYYY-MM-DD HH:MM:SS)"));
+    Serial.println(F("  3  Set the date           (YYYY-MM-DD)"));
+    Serial.println(F("  4  Set the time           (HH:MM:SS)"));
+    Serial.println(F("  w  Watch time             (refreshes each second, any key stops)"));
+    Serial.println(F("  b  Back"));
+    Serial.println(F("  ?  This menu"));
+    break;
+  case PAGE_ALARM:
+    printMenuHeader(F("Alarm options"));
+    Serial.println(F("  1  Show alarm"));
+    Serial.println(F("  2  Set alarm       (HH:MM [day|*] [weekday|*], or off)"));
+    Serial.println(F("  3  Enable alarm    (clear AF, AIE=1: /INT on match)"));
+    Serial.println(F("  4  Disable alarm   (AIE=0, clear AF; setting kept)"));
+    Serial.println(F("  5  Clear alarm flag AF (release /INT)"));
+    Serial.println(F("  b  Back"));
+    Serial.println(F("  ?  This menu"));
+    break;
+  case PAGE_TIMER:
+    printMenuHeader(F("Timer options"));
+    Serial.println(F("  1  Set timer       (90, 1.5m repeat, 5 once, raw, off)"));
+    Serial.println(F("  2  Show timer"));
+    Serial.println(F("  3  1 Hz pulse      (/INT calibration pulse, toggles)"));
+    Serial.println(F("  b  Back"));
+    Serial.println(F("  ?  This menu"));
+    break;
+  case PAGE_CALIBRATE:
+    printMenuHeader(F("Calibrate options"));
+    Serial.println(F("  1  Calibrate drift (vs millis(), any key stops)"));
+    Serial.println(F("  2  1 Hz pulse      (/INT calibration pulse, toggles)"));
+    Serial.println(F("  3  Set CLKOUT      (off, 32768, 1024, 32, or 1 Hz)"));
+    Serial.println(F("  4  Show CLKOUT"));
+    Serial.println(F("  b  Back"));
+    Serial.println(F("  ?  This menu"));
+    break;
+  }
   printPrompt();
+}
+
+static void gotoPage(MenuPage newPage)
+{
+  page = newPage;
+  clearScreen();
+  printMenu();
+}
+
+static void toggleCalibPulse()
+{
+  if (timerCalibPulse)
+  {
+    if (!stopTimer())
+      i2cError();
+    else
+      Serial.println(F("1 Hz /INT pulse off."));
+  }
+  else
+  {
+    handleTimerCommand("1hz");
+  }
+}
+
+// Returns true if the command was handled (prompt already printed or
+// a submenu/prompt entered); false to fall through to the shared
+// ?, b, blank and unknown handling.
+static bool handlePageCommand(char cmd)
+{
+  switch (page)
+  {
+  case PAGE_MAIN:
+    switch (cmd)
+    {
+    case '1':
+      gotoPage(PAGE_TIME);
+      return true;
+    case '2':
+      gotoPage(PAGE_ALARM);
+      return true;
+    case '3':
+      gotoPage(PAGE_TIMER);
+      return true;
+    case '4':
+      gotoPage(PAGE_CALIBRATE);
+      return true;
+    case 'r':
+      dumpRegisters();
+      break;
+    default:
+      return false;
+    }
+    break;
+  case PAGE_TIME:
+    switch (cmd)
+    {
+    case '1':
+      showTime();
+      break;
+    case '2':
+      mode = MODE_SET_DATETIME;
+      Serial.println(F("Enter date/time as YYYY-MM-DD HH:MM:SS "
+                       "(blank line cancels):"));
+      printPrompt();
+      return true;
+    case '3':
+      mode = MODE_SET_DATE;
+      Serial.println(F("Enter date as YYYY-MM-DD; the time of day is "
+                       "kept (blank line cancels):"));
+      printPrompt();
+      return true;
+    case '4':
+      mode = MODE_SET_TIME_ONLY;
+      Serial.println(F("Enter time as HH:MM:SS; the date is kept "
+                       "(blank line cancels):"));
+      printPrompt();
+      return true;
+    case 'w':
+      watching = true;
+      lastWatchPrint = millis() - 1000; // refresh on the next loop pass
+      return true;
+    default:
+      return false;
+    }
+    break;
+  case PAGE_ALARM:
+    switch (cmd)
+    {
+    case '1':
+      showAlarm();
+      break;
+    case '2':
+      mode = MODE_SET_ALARM;
+      Serial.println(F("Enter alarm as HH:MM, HH:MM DD, HH:MM * W "
+                       "(W: 0=Sun..6=Sat), or off (blank cancels):"));
+      printPrompt();
+      return true;
+    case '3':
+      enableAlarm();
+      break;
+    case '4':
+      disableAlarm();
+      break;
+    case '5':
+      clearAlarmFlag();
+      break;
+    default:
+      return false;
+    }
+    break;
+  case PAGE_TIMER:
+    switch (cmd)
+    {
+    case '1':
+    case 't':
+      mode = MODE_SET_TIMER;
+      Serial.println(F("Enter timer: <duration> [repeat|once] "
+                       "(500ms, 0.5, 90, 1.5m, 2h), "
+                       "raw <td 0-3> <n 1-255>, 1hz, or off "
+                       "(blank cancels):"));
+      printPrompt();
+      return true;
+    case '2':
+    case 'u':
+      showTimer();
+      break;
+    case '3':
+    case 'p':
+      toggleCalibPulse();
+      break;
+    default:
+      return false;
+    }
+    break;
+  case PAGE_CALIBRATE:
+    switch (cmd)
+    {
+    case '1':
+    case 'c':
+      startCalibrate();
+      return true;
+    case '2':
+    case 'p':
+      toggleCalibPulse();
+      break;
+    case '3':
+      showClkout();
+      mode = MODE_SET_CLKOUT;
+      Serial.println(F("Enter off, 32768, 1024, 32, or 1 (blank cancels):"));
+      printPrompt();
+      return true;
+    case '4':
+      showClkout();
+      break;
+    default:
+      return false;
+    }
+    break;
+  }
+  printPrompt();
+  return true;
 }
 
 static void handleMenuLine(const char *line)
@@ -1320,78 +1601,15 @@ static void handleMenuLine(const char *line)
   // Single-character commands; ignore anything after the first word so
   // stray spaces do not matter.
   char cmd = line[0];
+  if (handlePageCommand(cmd))
+    return;
   switch (cmd)
   {
-  case '1':
-    showTime();
-    break;
-  case '2':
-  case 's':
-    mode = MODE_SET_TIME;
-    Serial.println(F("Enter date/time as YYYY-MM-DD HH:MM:SS "
-                     "(blank line cancels):"));
-    printPrompt();
-    return;
-  case 'w':
-    watching = true;
-    lastWatchPrint = millis() - 1000; // refresh on the next loop pass
-    return;
-  case '3':
-  case 'a':
-    showAlarm();
-    break;
-  case '4':
-    mode = MODE_SET_ALARM;
-    Serial.println(F("Enter alarm as HH:MM, HH:MM DD, HH:MM * W "
-                     "(W: 0=Sun..6=Sat), or off (blank cancels):"));
-    printPrompt();
-    return;
-  case '5':
-    enableAlarm();
-    break;
-  case '6':
-    disableAlarm();
-    break;
-  case '7':
-    clearAlarmFlag();
-    break;
-  case '8':
-    showClkout();
-    mode = MODE_SET_CLKOUT;
-    Serial.println(F("Enter off, 32768, 1024, 32, or 1 (blank cancels):"));
-    printPrompt();
-    return;
-  case '9':
-    showClkout();
-    break;
-  case 'r':
-    dumpRegisters();
-    break;
-  case 'c':
-    startCalibrate();
-    return;
-  case 't':
-    mode = MODE_SET_TIMER;
-    Serial.println(F("Enter timer: <duration> [repeat|once] "
-                     "(500ms, 0.5, 90, 1.5m, 2h), "
-                     "raw <td 0-3> <n 1-255>, 1hz, or off "
-                     "(blank cancels):"));
-    printPrompt();
-    return;
-  case 'u':
-    showTimer();
-    break;
-  case 'p':
-    if (timerCalibPulse)
+  case 'b':
+    if (page != PAGE_MAIN)
     {
-      if (!stopTimer())
-        i2cError();
-      else
-        Serial.println(F("1 Hz /INT pulse off."));
-    }
-    else
-    {
-      handleTimerCommand("1hz");
+      gotoPage(PAGE_MAIN);
+      return;
     }
     break;
   case '?':
@@ -1411,7 +1629,7 @@ static void handleMenuLine(const char *line)
   printPrompt();
 }
 
-static void handleSetTimeLine(const char *line)
+static void handleSetDateTimeLine(const char *line)
 {
   mode = MODE_MENU;
   if (line[0] == '\0')
@@ -1436,6 +1654,92 @@ static void handleSetTimeLine(const char *line)
       printTime(t);
       Serial.println(F("(First tick is ~0.5 s after setting, so the clock "
                        "starts about half a second behind the value typed.)"));
+    }
+  }
+  printPrompt();
+}
+
+// Shared tail for the date-only and time-only setters: write the
+// merged date/time back and report it.  The part that was kept is
+// only as trustworthy as it was before, so say so if VL was set.
+static void finishPartialSet(DateTime &t, bool wasVl)
+{
+  t.weekday = weekdayFor(t.year, t.month, t.day);
+  t.vl = false;
+  if (!setTime(t))
+  {
+    i2cError();
+    return;
+  }
+  Serial.print(F("Clock now reads "));
+  printTime(t);
+  if (wasVl)
+  {
+    Serial.println(F("Note: VL was set, so the part you did not set "
+                     "was not guaranteed. Set the date and time "
+                     "together if it looks wrong."));
+  }
+}
+
+static void handleSetDateLine(const char *line)
+{
+  mode = MODE_MENU;
+  if (line[0] == '\0')
+  {
+    Serial.println(F("Cancelled."));
+  }
+  else
+  {
+    uint16_t year;
+    uint8_t month, day;
+    DateTime t;
+    if (!parseDate(line, year, month, day))
+    {
+      Serial.println(F("Could not parse that. Example: 2026-12-16 "
+                       "(year 2000-2099)."));
+    }
+    else if (!readTime(t))
+    {
+      i2cError();
+    }
+    else
+    {
+      bool wasVl = t.vl;
+      t.year = year;
+      t.month = month;
+      t.day = day;
+      finishPartialSet(t, wasVl);
+    }
+  }
+  printPrompt();
+}
+
+static void handleSetTimeOnlyLine(const char *line)
+{
+  mode = MODE_MENU;
+  if (line[0] == '\0')
+  {
+    Serial.println(F("Cancelled."));
+  }
+  else
+  {
+    uint8_t hour, minute, second;
+    DateTime t;
+    if (!parseTimeOfDay(line, hour, minute, second))
+    {
+      Serial.println(F("Could not parse that. Example: 13:05:30."));
+    }
+    else if (!readTime(t))
+    {
+      i2cError();
+    }
+    else
+    {
+      bool wasVl = t.vl;
+      t.hour = hour;
+      t.minute = minute;
+      t.second = second;
+      finishPartialSet(t, wasVl);
     }
   }
   printPrompt();
@@ -1470,7 +1774,7 @@ static void handleSetAlarmLine(const char *line)
     else
     {
       // A freshly set alarm is meant to fire: clear any stale AF and
-      // turn the interrupt on.  Menu 6 turns it back off.
+      // turn the interrupt on.  Alarm options turns it back off.
       updateControl2(true, 1);
       Serial.println(F("Alarm set and enabled (AIE=1). Note it fires when "
                        "the time *increments into* the match, so setting "
@@ -1556,8 +1860,14 @@ static void handleLine(char *line)
   case MODE_MENU:
     handleMenuLine(line);
     break;
-  case MODE_SET_TIME:
-    handleSetTimeLine(line);
+  case MODE_SET_DATETIME:
+    handleSetDateTimeLine(line);
+    break;
+  case MODE_SET_DATE:
+    handleSetDateLine(line);
+    break;
+  case MODE_SET_TIME_ONLY:
+    handleSetTimeOnlyLine(line);
     break;
   case MODE_SET_ALARM:
     handleSetAlarmLine(line);
@@ -1610,7 +1920,7 @@ void setup()
     if (control1 & CTRL1_STOP)
     {
       Serial.println(F("WARNING: STOP bit is set, the clock is frozen. "
-                       "Setting the time (menu 2) clears it."));
+                       "Setting the date and time (Time options) clears it."));
     }
     // Deliberately do not auto-set the time here: this is a test tool,
     // and silently overwriting the clock would hide exactly the
@@ -1642,14 +1952,14 @@ void loop()
     {
       Serial.println();
       Serial.println(F("*** /INT asserted (LOW) -- alarm fired. "
-                       "Menu 7 clears AF and releases the pin. ***"));
+                       "Alarm options clears AF and releases the pin. ***"));
       printPrompt();
     }
     else if ((control2 & CTRL2_TF) && !timerArmed)
     {
       Serial.println();
       Serial.println(F("*** /INT asserted (LOW) -- timer fired. "
-                       "Menu t, then off, releases the pin. ***"));
+                       "Timer options, set timer off, releases the pin. ***"));
       printPrompt();
     }
   }
@@ -1664,7 +1974,7 @@ void loop()
     if (intLevel == LOW)
     {
       Serial.println(F("*** /INT asserted (LOW) -- alarm (or timer) fired. "
-                       "Stop watching, then menu 7 clears AF. ***"));
+                       "Stop watching, then clear AF in Alarm options. ***"));
     }
   }
 

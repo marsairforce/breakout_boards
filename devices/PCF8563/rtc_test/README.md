@@ -58,43 +58,40 @@ Or open this folder in VS Code with the PlatformIO extension and use its build /
 On startup the sketch probes the chip at I2C address `0x51`, prints the current time, alarm setting, and CLKOUT setting, then shows the menu. It deliberately does **not** set the time automatically: silently overwriting the clock on every reset would hide the battery-backup and voltage-low behaviour this sketch exists to observe.
 
 ```text
-PCF8563 RTC test menu
-  1  Show time
-  2  Set time        (YYYY-MM-DD HH:MM:SS)
-  w  Watch time      (refreshes each second, any key stops)
-  3  Show alarm
-  4  Set alarm       (HH:MM [day|*] [weekday|*], or off)
-  5  Enable alarm    (clear AF, AIE=1: /INT on match)
-  6  Disable alarm   (AIE=0, clear AF; setting kept)
-  7  Clear alarm flag AF (release /INT)
-  8  Set CLKOUT      (off, 32768, 1024, 32, or 1 Hz)
-  9  Show CLKOUT
+PCF8563 RTC test menu  2026-12-16 Wed 13:05:30
+  1  Time options
+  2  Alarm options
+  3  Timer options
+  4  Calibrate options
   r  Dump all registers
-  c  Calibrate       (drift vs millis(), any key stops)
-  t  Set timer       (90, 1.5m repeat, 5 once, raw, off)
-  u  Show timer
-  p  1 Hz pulse      (/INT calibration pulse, toggles)
   ?  This menu
 >
 ```
 
-Type a command and press Enter. Commands that need a value prompt for it on the next line; a blank line cancels. Watch mode (`w`) clears the terminal and redraws each second, and pressing any key to stop it (or to stop calibrate mode `c`) clears the terminal and shows the menu again; `?` does the same from the menu; both use ANSI escape codes, which is why `platformio.ini` sets `monitor_raw = yes` — without raw mode the sequences are filtered out before they reach the terminal. A terminal without ANSI support will show the escape codes as odd characters instead. The Uno's built-in LED (D13) mirrors `/INT`: an interrupt on D2 catches assertions, so the LED is solid while `/INT` is held low (alarm or one-shot timer) and flashes once a second with the menu `p` calibration pulse, each flash stretched to about 120 ms so the 15.6 ms pulse is visible. While the sketch sits at the menu it also watches `/INT`, so an alarm firing is announced as it happens:
+Once the time has been set (VL clear), the current date and time are shown on the menu title line, on the main menu and every submenu. Each submenu is numbered the same way, with `b` for back and `?` to redraw:
+
+- **Time options** — show time; set the date and time; set the date only; set the time only; watch time (`w`)
+- **Alarm options** — show, set, enable, disable, clear AF
+- **Timer options** — set timer (`t`), show timer (`u`), 1 Hz pulse (`p`)
+- **Calibrate options** — calibrate drift (`c`), 1 Hz pulse (`p`), set/show CLKOUT
+
+Type a command and press Enter. Commands that need a value prompt for it on the next line; a blank line cancels. Watch mode (`w`) clears the terminal and redraws each second, and pressing any key to stop it (or to stop calibrate mode) clears the terminal and shows the submenu again; `?` does the same from the menu; both use ANSI escape codes, which is why `platformio.ini` sets `monitor_raw = yes` — without raw mode the sequences are filtered out before they reach the terminal. A terminal without ANSI support will show the escape codes as odd characters instead. The Uno's built-in LED (D13) mirrors `/INT`: an interrupt on D2 catches assertions, so the LED is solid while `/INT` is held low (alarm or one-shot timer) and flashes once a second with the 1 Hz calibration pulse, each flash stretched to about 120 ms so the 15.6 ms pulse is visible. While the sketch sits at the menu it also watches `/INT`, so an alarm firing is announced as it happens:
 
 ```text
-*** /INT asserted (LOW) -- alarm (or timer) fired. Menu 7 clears AF and releases the pin. ***
+*** /INT asserted (LOW) -- alarm fired. Alarm options clears AF and releases the pin. ***
 ```
 
-### Show and set the time (1, 2, w)
+### Time options
 
-Menu 1 prints one line, for example `2026-12-16 Wed 10:37:00`. If the voltage-low flag is set it says so: `[VL=1: time not guaranteed, please set it]`. VL is set at power-on and whenever VDD has sagged too low for the clock contents to be trusted, so VL=1 after a battery-backup test means the backup did not hold.
+**Show time** prints one line, for example `2026-12-16 Wed 10:37:00`. If the voltage-low flag is set it says so: `[VL=1: time not guaranteed, please set it]`. VL is set at power-on and whenever VDD has sagged too low for the clock contents to be trusted, so VL=1 after a battery-backup test means the backup did not hold.
 
-Menu 2 prompts for `YYYY-MM-DD HH:MM:SS` (years 2000–2099; the weekday is worked out from the date). The sketch sets the STOP bit, writes seconds through years in one I2C burst as the data sheet requires, then releases STOP. Writing the seconds register also clears VL. One quirk to know: the first 1 Hz tick lands about 0.5 s after STOP is released, so the clock starts roughly half a second behind the value you typed. Type a time about half a second ahead if that matters.
+**Set the date and time** prompts for `YYYY-MM-DD HH:MM:SS` (years 2000–2099; the weekday is worked out from the date). The sketch sets the STOP bit, writes seconds through years in one I2C burst as the data sheet requires, then releases STOP. Writing the seconds register also clears VL. One quirk to know: the first 1 Hz tick lands about 0.5 s after STOP is released, so the clock starts roughly half a second behind the value you typed. Type a time about half a second ahead if that matters.
 
-Menu `w` prints the time once a second until you press a key — the quickest "is it actually ticking" check.
+**Set the date** (`YYYY-MM-DD`) and **set the time** (`HH:MM:SS`) change one half and keep the other; if VL was set, the sketch warns that the half you did not set was not guaranteed. **Watch time** (`w`) prints the time once a second until you press a key — the quickest "is it actually ticking" check.
 
-### The alarm (3, 4, 5, 6, 7)
+### Alarm options
 
-Menu 4 sets the alarm. Examples:
+**Set alarm** sets the alarm. Examples:
 
 ```text
 07:30        every day at 07:30
@@ -107,25 +104,25 @@ off          disable every alarm field and the interrupt
 Setting an alarm also enables it (clears AF, sets AIE) so it will drive `/INT`. Two pieces of PCF8563 behaviour are worth internalising, because they cause most "the alarm doesn't work" confusion:
 
 - **The alarm fires when the time increments into the match.** Setting an alarm for the current minute will not fire immediately; it fires at the start of that minute tomorrow (or the next matching day). For a quick test, set the alarm one or two minutes ahead of the current time.
-- **AF stays set until software clears it.** When the alarm matches, the AF flag is set and, if AIE is on, `/INT` is held low indefinitely. It does not release itself after a minute. Menu 7 clears AF and releases the pin.
+- **AF stays set until software clears it.** When the alarm matches, the AF flag is set and, if AIE is on, `/INT` is held low indefinitely. It does not release itself after a minute. **Clear alarm flag AF** clears it and releases the pin.
 
-The enable bits are also inverted in the hardware, which the sketch hides but menu 3 and the register dump will show you: in each alarm register, `AE_x = 0` means that field takes part in the match and `AE_x = 1` means it is ignored. All enabled fields must match at once.
+The enable bits are also inverted in the hardware, which the sketch hides but **show alarm** and the register dump will show you: in each alarm register, `AE_x = 0` means that field takes part in the match and `AE_x = 1` means it is ignored. All enabled fields must match at once.
 
-Menu 5 and 6 enable and disable the alarm interrupt without losing the setting:
+**Enable alarm** and **disable alarm** enable and disable the alarm interrupt without losing the setting:
 
 | Command | What it does |
 |---------|--------------|
-| 4 (set) | Writes the alarm registers, clears AF, sets AIE=1 |
-| 5 (enable) | Clears AF, sets AIE=1. The stored alarm setting is used |
-| 6 (disable) | Sets AIE=0 and clears AF, releasing `/INT`. The alarm setting is kept, so menu 5 re-enables the same alarm |
-| 7 (clear AF) | Clears AF only, leaving AIE as it is |
-| 4 with `off` | Disables every alarm field (all AE_x=1), AIE=0, AF cleared |
+| Set alarm | Writes the alarm registers, clears AF, sets AIE=1 |
+| Enable | Clears AF, sets AIE=1. The stored alarm setting is used |
+| Disable | Sets AIE=0 and clears AF, releasing `/INT`. The alarm setting is kept, so **enable alarm** re-enables the same alarm |
+| Clear AF | Clears AF only, leaving AIE as it is |
+| Set alarm with `off` | Disables every alarm field (all AE_x=1), AIE=0, AF cleared |
 
-Note that with AIE=0 the AF flag is still set internally on a match; it just does not reach the `/INT` pin. Menu 3 shows AF, AIE, and the actual `/INT` pin level separately so you can see which layer is doing what.
+Note that with AIE=0 the AF flag is still set internally on a match; it just does not reach the `/INT` pin. **Show alarm** shows AF, AIE, and the actual `/INT` pin level separately so you can see which layer is doing what.
 
-### CLKOUT and calibration (8, 9)
+### CLKOUT (Calibrate options)
 
-Menu 8 sets the CLKOUT output: `off`, `32768`, `1024`, `32`, or `1` (Hz). Menu 9 shows the current setting. At power-on CLKOUT defaults to enabled at 32.768 kHz.
+**Set CLKOUT** (in Calibrate options) sets the CLKOUT output: `off`, `32768`, `1024`, `32`, or `1` (Hz). **Show CLKOUT** shows the current setting. At power-on CLKOUT defaults to enabled at 32.768 kHz.
 
 On this module CLKOUT is not wired to a header pin, so this is for probing chip pin 7 directly — for example with a scope or frequency counter while adjusting the trimmer capacitor C2 on OSCI. Two things to remember:
 
@@ -134,19 +131,19 @@ On this module CLKOUT is not wired to a header pin, so this is for probing chip 
 
 At 32768 Hz the maths is friendly: a measured error of +0.33 Hz is about +10 ppm, which is roughly +0.86 seconds per day fast. In general, `ppm = (measured - 32768) / 32768 * 1e6` and `seconds per day = ppm * 0.0864`. Turn C2 a little, re-measure, and iterate; small movements make a difference.
 
-When you are done, menu 8 with `off` inhibits CLKOUT. Leaving a 32.768 kHz open-drain output toggling on an unconnected pin costs a little current and adds a little noise for no benefit, so off is the sensible resting state for a module in a project. (One related quirk: the STOP bit stops the 1024/32/1 Hz CLKOUT rates but not 32.768 kHz. The sketch only sets STOP briefly while setting the time, so this should not bite in normal use.)
+When you are done, **set CLKOUT** with `off` inhibits CLKOUT. Leaving a 32.768 kHz open-drain output toggling on an unconnected pin costs a little current and adds a little noise for no benefit, so off is the sensible resting state for a module in a project. (One related quirk: the STOP bit stops the 1024/32/1 Hz CLKOUT rates but not 32.768 kHz. The sketch only sets STOP briefly while setting the time, so this should not bite in normal use.)
 
-### Calibrate by drift measurement (c)
+### Calibrate by drift measurement
 
-Menu `c` measures the RTC's drift over I2C against the microcontroller's `millis()`. It syncs to the next seconds-register tick, then counts RTC second ticks against elapsed `millis()`, redrawing a status display each tick: elapsed time, tick count, drift in ppm, the equivalent crystal offset in Hz at 32.768 kHz, rate error in seconds per day, and the measurement resolution at the current run length. Any key stops it and prints a summary.
+**Calibrate drift** (Calibrate options) measures the RTC's drift over I2C against the microcontroller's `millis()`. It syncs to the next seconds-register tick, then counts RTC second ticks against elapsed `millis()`, redrawing a status display each tick: elapsed time, tick count, drift in ppm, the equivalent crystal offset in Hz at 32.768 kHz, rate error in seconds per day, and the measurement resolution at the current run length. Any key stops it and prints a summary.
 
 The maths: `drift_ppm = (rtc_ms - real_ms) / real_ms * 1e6`, positive meaning the RTC runs fast. One second of drift over 1000 seconds (16.7 minutes) is 1000 ppm, about 32.8 Hz at the crystal. Tick detection is good to a few milliseconds, so resolution improves with run length — roughly 50 ppm after 100 s, near 1 ppm after 1000 s, finer over an hour. If the RTC runs fast, increase the trimmer capacitance (C2) to slow it; if slow, decrease it. Adjust a little, then run `c` again.
 
-**The reference is the limit, not the method.** `millis()` on an Arduino Uno or Nano runs from a ceramic resonator accurate to about ±0.5% (±5000 ppm, up to ~7 minutes a day). Calibrating against that dials the RTC to match the resonator, not true time — the display will happily converge to 0.0 ppm of the wrong answer. The same measurement against an ESP32's crystal (±10 ppm class) or an NTP-synced clock is what lets C2 be set to within a few ppm. On the Uno, menu `c` is still useful for seeing relative changes as you turn the trimmer, and for checking the RTC ticks at a sane rate, but treat the absolute ppm number as "relative to this Uno".
+**The reference is the limit, not the method.** `millis()` on an Arduino Uno or Nano runs from a ceramic resonator accurate to about ±0.5% (±5000 ppm, up to ~7 minutes a day). Calibrating against that dials the RTC to match the resonator, not true time — the display will happily converge to 0.0 ppm of the wrong answer. The same measurement against an ESP32's crystal (±10 ppm class) or an NTP-synced clock is what lets C2 be set to within a few ppm. On the Uno, drift calibration is still useful for seeing relative changes as you turn the trimmer, and for checking the RTC ticks at a sane rate, but treat the absolute ppm number as "relative to this Uno".
 
-### Trimming C2 with an oscilloscope (p)
+### Trimming C2 with an oscilloscope
 
-Menu `p` gives a 1 Hz, 15.6 ms low pulse on /INT (module pin 4) for trimming the oscillator capacitor C2 with a scope. Never probe OSCI/OSCO to do this: a scope probe's capacitance (10–25 pF) is comparable to the whole crystal load capacitance, so touching the crystal pins shifts the frequency you are trying to measure — you would trim C2 to compensate for your probe, and the calibration would walk away when you removed it.
+The **1 Hz pulse** item (Timer or Calibrate options) gives a 1 Hz, 15.6 ms low pulse on /INT (module pin 4) for trimming the oscillator capacitor C2 with a scope. Never probe OSCI/OSCO to do this: a scope probe's capacitance (10–25 pF) is comparable to the whole crystal load capacitance, so touching the crystal pins shifts the frequency you are trying to measure — you would trim C2 to compensate for your probe, and the calibration would walk away when you removed it.
 
 Setup:
 
@@ -172,43 +169,43 @@ At 1 Hz the arithmetic is direct: **1 microsecond of period error = 1 ppm**.
 - Use a plastic trim tool if you have one, make small movements, then take your hand and tool away and let several pulses pass before reading — hand and tool capacitance near OSCI is part of the circuit while they are there.
 - Do not chase the last few ppm against the scope: below its timebase accuracy (about ±25 ppm for the MSO2024B) you are trimming to the scope, not to true time. Few-ppm absolute setting still wants the drift method above against an ESP32 crystal or NTP reference.
 
-Cross-check with CLKOUT: menu 8 → `32768`, a 10k pull-up from chip pin 7 to VDD, probe pin 7 (never OSCI/OSCO). Target 32768 Hz; 0.33 Hz is about 10 ppm and 0.82 Hz is about 25 ppm. CLKOUT updates instantly while turning C2, which makes it nicer for coarse adjustment; the 1 Hz /INT pulse needs no pull-up and is nicer for the final reading. Menu 8 → `off` when done.
+Cross-check with CLKOUT: **set CLKOUT** → `32768`, a 10k pull-up from chip pin 7 to VDD, probe pin 7 (never OSCI/OSCO). Target 32768 Hz; 0.33 Hz is about 10 ppm and 0.82 Hz is about 25 ppm. CLKOUT updates instantly while turning C2, which makes it nicer for coarse adjustment; the 1 Hz /INT pulse needs no pull-up and is nicer for the final reading. **Set CLKOUT** → `off` when done.
 
-### Countdown timer (t, u, p)
+### Countdown timer (Timer options)
 
-The PCF8563 has an 8-bit countdown timer (registers `0x0E`/`0x0F`) clocked from 4096 Hz, 64 Hz, 1 Hz, or 1/60 Hz. At the end of every countdown it sets TF and reloads, so repeating is native to the chip. Menu `t` sets it, menu `u` shows its state (enabled, source clock, count remaining, TF/TIE, /INT mode and pin level), and `off` at the timer prompt stops it.
+The PCF8563 has an 8-bit countdown timer (registers `0x0E`/`0x0F`) clocked from 4096 Hz, 64 Hz, 1 Hz, or 1/60 Hz. At the end of every countdown it sets TF and reloads, so repeating is native to the chip. **Set timer** sets it, **show timer** shows its state (enabled, source clock, count remaining, TF/TIE, /INT mode and pin level), and `off` at the timer prompt stops it.
 
 At the timer prompt you can enter:
 
 - A duration with an optional mode: `500ms`, `0.5`, `90`, `1.5m`, `2h`, each optionally followed by `repeat` (the default) or `once`. Bare numbers are seconds. The sketch picks the finest source clock whose 8-bit count can hold the duration and reports the actual period it programmed, which may differ slightly from what you typed (for example `90` becomes source 1 Hz, count 90; `1.5m` the same; `2h` becomes source 1/60 Hz, count 120). The longest possible period is 255 minutes (4.25 h) and the shortest is one 4096 Hz tick, about 0.24 ms.
 - `raw <td> <n> [repeat|once]` to program the registers directly: `td` 0–3 selects 4096 Hz, 64 Hz, 1 Hz, 1/60 Hz, and `n` is the 1–255 countdown value. Period is `n` divided by the source frequency.
-- `1hz` for the calibration pulse (same as menu `p`, below).
+- `1hz` for the calibration pulse (same as the **1 Hz pulse** item, below).
 - `off` to stop the timer and release /INT.
 
 In **repeat** mode the sketch sets TI_TP=1, so /INT pulses low at each expiry (pulse width depends on the source clock: 1/64 s for the 1 Hz and 1/60 Hz sources, 1/64 s or 1/128 s at 64 Hz, about 0.12–0.24 ms at 4096 Hz). Expiries of a second or longer are also announced in the terminal. In **once** mode TI_TP=0, so /INT follows TF; when the timer expires the sketch disables the countdown (stopping the reload) but leaves /INT held low until you turn the timer off — handy for catching the event on a scope or LED. Note the first countdown can be up to one source-clock tick short, since the source divider is free-running and not synchronised to when you enable the timer; steady-state repeat periods are exact.
 
-Menu `p` toggles the **1 Hz calibration pulse**: the timer at source 1 Hz, count 1, repeating, giving a 15.6 ms low pulse on /INT (module pin 4, already pulled up on board) every second. Clip the scope onto pin 4 and measure the period to trim C2 — no probing the crystal pins (which loads the oscillator and shifts the frequency you are trying to measure) and no external pull-up needed, unlike CLKOUT. The measurement is then limited by the scope's timebase accuracy, not the module.
+The **1 Hz pulse** item toggles the **1 Hz calibration pulse**: the timer at source 1 Hz, count 1, repeating, giving a 15.6 ms low pulse on /INT (module pin 4, already pulled up on board) every second. Clip the scope onto pin 4 and measure the period to trim C2 — no probing the crystal pins (which loads the oscillator and shifts the frequency you are trying to measure) and no external pull-up needed, unlike CLKOUT. The measurement is then limited by the scope's timebase accuracy, not the module.
 
-### Register dump (r)
+### Register dump
 
-Menu `r` dumps all 16 registers (`0x00`–`0x0F`) in hex with their names. This is the fastest way to confirm what the menu commands actually wrote, and to spot a chip that is answering I2C but holding nonsense — for example after a power-on with no battery, when the time registers are undefined and VL=1.
+Menu `r` (main menu) dumps all 16 registers (`0x00`–`0x0F`) in hex with their names. This is the fastest way to confirm what the menu commands actually wrote, and to spot a chip that is answering I2C but holding nonsense — for example after a power-on with no battery, when the time registers are undefined and VL=1.
 
 ## A suggested test run
 
 1. Wire up as above, upload, and open the monitor. The chip should be found at `0x51`. On a module that has never been powered (or has sat without a battery), expect VL=1 and a nonsense time — that is correct behaviour, not a fault.
-2. Menu 2: set the time. Menu `w`: watch it tick for a few seconds.
-3. Menu 4: set an alarm two minutes ahead. Wait for the `/INT` announcement and check pin 4 of the module (or D2) with a multimeter or LED: it should be pulled low and stay low.
-4. Menu 3: confirm AF is SET and `/INT` reads LOW. Menu 7: clear AF and confirm `/INT` returns high.
-5. Menu 6, then set another alarm a minute ahead with menu 4, then menu 6 again before it fires — or simpler, disable with menu 6 after setting and confirm `/INT` does not assert at the alarm time, while menu 3 still shows AF set internally afterwards.
-6. Menu 8: select `32768`, probe chip pin 7 with a 10k pull-up to VDD, and check the frequency. Adjust C2 if you are calibrating. Menu 8 `off` when done.
-7. Battery test: with a coin cell on V_BATT, set the time, note it, remove VDD (unplug the Uno or disconnect pin 6) for a while — an hour proves the point, a week proves it properly — then reconnect and check menu 1. The time should have advanced by the elapsed interval and VL should still be 0.
+2. Time options: set the date and time, then watch it tick for a few seconds (`w`).
+3. Alarm options: set an alarm two minutes ahead. Wait for the `/INT` announcement and check pin 4 of the module (or D2) with a multimeter or LED: it should be pulled low and stay low.
+4. Alarm options: show alarm and confirm AF is SET and `/INT` reads LOW, then clear AF and confirm `/INT` returns high.
+5. In Alarm options, set another alarm a minute ahead, then disable it before it fires and confirm `/INT` does not assert at the alarm time, while show alarm still shows AF set internally afterwards.
+6. Calibrate options: set CLKOUT to `32768`, probe chip pin 7 with a 10k pull-up to VDD, and check the frequency. Adjust C2 if you are calibrating. Set CLKOUT `off` when done.
+7. Battery test: with a coin cell on V_BATT, set the time, note it, remove VDD (unplug the Uno or disconnect pin 6) for a while — an hour proves the point, a week proves it properly — then reconnect and check show time in Time options. The time should have advanced by the elapsed interval and VL should still be 0.
 
 ## Troubleshooting
 
 - **"I2C error: no answer from PCF8563 at 0x51"** — check SDA/SCL are not swapped (module pin 1 is SDA to A4, pin 2 is SCL to A5), GND is common, and VDD (pin 6) actually has 5 V. The menu stays available so you can fix the wiring and retry without resetting.
-- **Time is nonsense and VL=1 every power-up** — the module has no battery backup holding it up, or the battery is flat or not reaching V_BATT. Set the time with menu 2; if VL returns after removing VDD, the backup path is the problem, not the sketch.
-- **Alarm never fires** — check menu 3: at least one field must be enabled, AIE must be on for `/INT` to move, and remember the alarm fires when the time increments *into* the match, so an alarm set for the current minute is a tomorrow alarm. Also confirm the clock itself is running (menu `w`); a frozen clock never reaches the alarm.
-- **`/INT` is stuck low** — AF is almost certainly still set. Menu 7 clears it. If it immediately re-asserts, check whether a timer interrupt is also driving the pin (TF/TIE in the register dump); menu `t`, then `off`, stops the countdown timer and releases its hold on the pin.
-- **Nothing on CLKOUT** — it is open-drain and not on a module pin. Probe chip pin 7 with a pull-up to VDD, and confirm menu 9 says CLKOUT is enabled at the rate you expect.
+- **Time is nonsense and VL=1 every power-up** — the module has no battery backup holding it up, or the battery is flat or not reaching V_BATT. Set the date and time in Time options; if VL returns after removing VDD, the backup path is the problem, not the sketch.
+- **Alarm never fires** — check show alarm in Alarm options: at least one field must be enabled, AIE must be on for `/INT` to move, and remember the alarm fires when the time increments *into* the match, so an alarm set for the current minute is a tomorrow alarm. Also confirm the clock itself is running (watch time in Time options); a frozen clock never reaches the alarm.
+- **`/INT` is stuck low** — AF is almost certainly still set. Clear AF in Alarm options. If it immediately re-asserts, check whether a timer interrupt is also driving the pin (TF/TIE in the register dump); set timer `off` in Timer options stops the countdown timer and releases its hold on the pin.
+- **Nothing on CLKOUT** — it is open-drain and not on a module pin. Probe chip pin 7 with a pull-up to VDD, and confirm show CLKOUT in Calibrate options says CLKOUT is enabled at the rate you expect.
 - **Watch mode scrolls instead of clearing, or `?` does not clear** — the ANSI clear-screen sequences are being filtered. Check `monitor_raw = yes` is in `platformio.ini` (or pass `--raw` to `pio device monitor`), especially in the VS Code terminal.
 - **Typed input is invisible** — your terminal is not echoing. The PlatformIO monitor is configured with `monitor_echo = yes`; other terminals need local echo turned on.
