@@ -144,6 +144,36 @@ The maths: `drift_ppm = (rtc_ms - real_ms) / real_ms * 1e6`, positive meaning th
 
 **The reference is the limit, not the method.** `millis()` on an Arduino Uno or Nano runs from a ceramic resonator accurate to about ±0.5% (±5000 ppm, up to ~7 minutes a day). Calibrating against that dials the RTC to match the resonator, not true time — the display will happily converge to 0.0 ppm of the wrong answer. The same measurement against an ESP32's crystal (±10 ppm class) or an NTP-synced clock is what lets C2 be set to within a few ppm. On the Uno, menu `c` is still useful for seeing relative changes as you turn the trimmer, and for checking the RTC ticks at a sane rate, but treat the absolute ppm number as "relative to this Uno".
 
+### Trimming C2 with an oscilloscope (p)
+
+Menu `p` gives a 1 Hz, 15.6 ms low pulse on /INT (module pin 4) for trimming the oscillator capacitor C2 with a scope. Never probe OSCI/OSCO to do this: a scope probe's capacitance (10–25 pF) is comparable to the whole crystal load capacitance, so touching the crystal pins shifts the frequency you are trying to measure — you would trim C2 to compensate for your probe, and the calibration would walk away when you removed it.
+
+Setup:
+
+1. Let the scope warm up. On a Tektronix MSO2024B, run Signal Path Compensation (Utility menu) and check probe compensation on the calibrator output.
+2. Probe module pin 4 (/INT) with a 10x probe; ground to module pin 3 or Uno GND.
+3. Edge trigger, falling edge, level about half supply (about 2.5 V at 5 V).
+4. Read the trigger-frequency readout and/or an automated **Period** measurement. The MSO2024B's trigger frequency counter is 6-digit, but its timebase accuracy is specified at ±25 ppm, so that — not display resolution — is the absolute limit (about ±2.2 s/day). Other scopes differ; check the timebase specification, since it becomes your calibration ceiling.
+
+At 1 Hz the arithmetic is direct: **1 microsecond of period error = 1 ppm**.
+
+| Period reading | RTC rate | Error |
+|---:|---|---:|
+| 0.999900 s | 100 ppm fast | +8.64 s/day |
+| 0.999950 s | 50 ppm fast | +4.32 s/day |
+| 0.999975 s | 25 ppm fast | +2.16 s/day |
+| 1.000000 s | on frequency (within scope timebase) | 0 |
+| 1.000025 s | 25 ppm slow | -2.16 s/day |
+| 1.000050 s | 50 ppm slow | -4.32 s/day |
+| 1.000100 s | 100 ppm slow | -8.64 s/day |
+
+- Period **short** (RTC fast): increase C2 trimmer capacitance.
+- Period **long** (RTC slow): decrease C2 trimmer capacitance.
+- Use a plastic trim tool if you have one, make small movements, then take your hand and tool away and let several pulses pass before reading — hand and tool capacitance near OSCI is part of the circuit while they are there.
+- Do not chase the last few ppm against the scope: below its timebase accuracy (about ±25 ppm for the MSO2024B) you are trimming to the scope, not to true time. Few-ppm absolute setting still wants the drift method above against an ESP32 crystal or NTP reference.
+
+Cross-check with CLKOUT: menu 8 → `32768`, a 10k pull-up from chip pin 7 to VDD, probe pin 7 (never OSCI/OSCO). Target 32768 Hz; 0.33 Hz is about 10 ppm and 0.82 Hz is about 25 ppm. CLKOUT updates instantly while turning C2, which makes it nicer for coarse adjustment; the 1 Hz /INT pulse needs no pull-up and is nicer for the final reading. Menu 8 → `off` when done.
+
 ### Countdown timer (t, u, p)
 
 The PCF8563 has an 8-bit countdown timer (registers `0x0E`/`0x0F`) clocked from 4096 Hz, 64 Hz, 1 Hz, or 1/60 Hz. At the end of every countdown it sets TF and reloads, so repeating is native to the chip. Menu `t` sets it, menu `u` shows its state (enabled, source clock, count remaining, TF/TIE, /INT mode and pin level), and `off` at the timer prompt stops it.
