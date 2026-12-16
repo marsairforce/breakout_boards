@@ -35,6 +35,8 @@ My previous RTC design had the battery holder not on the module, requiring you t
 
 This is a 6 pin DIP-like module
 
+![PCF8563 module pinout](./module-pinout.svg)
+
 | Pin | Function | Notes                       |
 |----:|----------|-----------------------------|
 |   1 |      SDA | I2C bus data                |
@@ -43,6 +45,10 @@ This is a 6 pin DIP-like module
 |   4 |     /INT | Active low interrupt output |
 |   5 |   V_BATT | Battey input                |
 |   6 |      Vdd | +V input; 3.3v to 5v        |
+
+## Test sketch
+
+There is a PlatformIO test sketch for an Arduino Uno in [`rtc_test/`](./rtc_test/README.md): a serial menu to show and set the time, show, set, enable and disable the alarm, clear the alarm flag, and configure CLKOUT, with a wiring diagram and a suggested test run. It replaces the earlier basic sketch that lived in `firmware/pcf8563_test`.
 
 ## Schematic
 

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="580" viewBox="0 0 920 580" font-family="sans-serif">
+  <rect x="0" y="0" width="920" height="580" fill="#ffffff"/>
+  <text x="460" y="38" text-anchor="middle" font-size="22" font-weight="bold" fill="#111111">PCF8563 module to Arduino Uno</text>
+
+  <!-- Arduino Uno -->
+  <rect x="60" y="80" width="260" height="330" rx="10" fill="#e8f4f8" stroke="#007a87" stroke-width="2"/>
+  <text x="190" y="112" text-anchor="middle" font-size="19" font-weight="bold" fill="#111111">Arduino Uno</text>
+  <text x="190" y="398" text-anchor="middle" font-size="13" fill="#444444">USB: power + serial menu, 9600 baud</text>
+
+  <!-- Optional coin cell -->
+  <rect x="60" y="440" width="260" height="76" rx="10" fill="#f4f4f4" stroke="#666666" stroke-width="1.5" stroke-dasharray="7 5"/>
+  <text x="190" y="466" text-anchor="middle" font-size="16" font-weight="bold" fill="#111111">3 V coin cell (optional)</text>
+  <text x="190" y="488" text-anchor="middle" font-size="14" fill="#111111">+ to V_BATT, - to GND</text>
+  <text x="190" y="508" text-anchor="middle" font-size="13" fill="#c0392b">never 5 V on V_BATT</text>
+
+  <!-- PCF8563 module -->
+  <rect x="600" y="80" width="260" height="436" rx="10" fill="#fdf3e3" stroke="#b26a00" stroke-width="2"/>
+  <text x="730" y="112" text-anchor="middle" font-size="19" font-weight="bold" fill="#111111">PCF8563 module</text>
+  <text x="730" y="478" text-anchor="middle" font-size="13" fill="#444444">4.7k pull-ups on SDA/SCL, 10k on /INT</text>
+  <text x="730" y="498" text-anchor="middle" font-size="13" fill="#444444">See ../module-pinout.svg for the board</text>
+
+  <!-- Wires: Uno right edge x=320 to module left edge x=600 -->
+  <!-- 5V -> pin 6 VDD -->
+  <line x1="320" y1="150" x2="600" y2="150" stroke="#c0392b" stroke-width="3"/>
+  <circle cx="320" cy="150" r="5" fill="#c0392b"/><circle cx="600" cy="150" r="5" fill="#c0392b"/>
+  <text x="300" y="156" text-anchor="end" font-size="16" fill="#111111">5V</text>
+  <text x="620" y="156" font-size="16" fill="#111111">6&#160;&#160;VDD</text>
+  <text x="460" y="140" text-anchor="middle" font-size="14" fill="#c0392b">+5 V</text>
+
+  <!-- GND -> pin 3 GND -->
+  <line x1="320" y1="205" x2="600" y2="205" stroke="#111111" stroke-width="3"/>
+  <circle cx="320" cy="205" r="5" fill="#111111"/><circle cx="600" cy="205" r="5" fill="#111111"/>
+  <text x="300" y="211" text-anchor="end" font-size="16" fill="#111111">GND</text>
+  <text x="620" y="211" font-size="16" fill="#111111">3&#160;&#160;GND</text>
+  <text x="460" y="195" text-anchor="middle" font-size="14" fill="#111111">ground</text>
+
+  <!-- A4 -> pin 1 SDA -->
+  <line x1="320" y1="260" x2="600" y2="260" stroke="#2471a3" stroke-width="3"/>
+  <circle cx="320" cy="260" r="5" fill="#2471a3"/><circle cx="600" cy="260" r="5" fill="#2471a3"/>
+  <text x="300" y="266" text-anchor="end" font-size="16" fill="#111111">A4</text>
+  <text x="620" y="266" font-size="16" fill="#111111">1&#160;&#160;SDA</text>
+  <text x="460" y="250" text-anchor="middle" font-size="14" fill="#2471a3">I2C data</text>
+
+  <!-- A5 -> pin 2 SCL -->
+  <line x1="320" y1="315" x2="600" y2="315" stroke="#1e8449" stroke-width="3"/>
+  <circle cx="320" cy="315" r="5" fill="#1e8449"/><circle cx="600" cy="315" r="5" fill="#1e8449"/>
+  <text x="300" y="321" text-anchor="end" font-size="16" fill="#111111">A5</text>
+  <text x="620" y="321" font-size="16" fill="#111111">2&#160;&#160;SCL</text>
+  <text x="460" y="305" text-anchor="middle" font-size="14" fill="#1e8449">I2C clock</text>
+
+  <!-- D2 -> pin 4 /INT -->
+  <line x1="320" y1="370" x2="600" y2="370" stroke="#d4820a" stroke-width="3"/>
+  <circle cx="320" cy="370" r="5" fill="#d4820a"/><circle cx="600" cy="370" r="5" fill="#d4820a"/>
+  <text x="300" y="376" text-anchor="end" font-size="16" fill="#111111">D2</text>
+  <text x="620" y="376" font-size="16" fill="#111111">4&#160;&#160;/INT</text>
+  <text x="460" y="360" text-anchor="middle" font-size="14" fill="#d4820a">alarm interrupt, active low</text>
+
+  <!-- Coin cell + -> pin 5 V_BATT -->
+  <line x1="320" y1="478" x2="600" y2="425" stroke="#666666" stroke-width="2.5" stroke-dasharray="7 5"/>
+  <circle cx="320" cy="478" r="5" fill="#666666"/><circle cx="600" cy="425" r="5" fill="#666666"/>
+  <text x="620" y="431" font-size="16" fill="#111111">5&#160;&#160;V_BATT</text>
+  <text x="460" y="438" text-anchor="middle" font-size="14" fill="#666666">battery backup (optional)</text>
+
+  <text x="460" y="548" text-anchor="middle" font-size="14" fill="#444444">Pin numbers are the module pin numbers from ../README.md. CLKOUT (chip pin 7) is not brought out to a module pin.</text>
+</svg>

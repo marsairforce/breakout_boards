@@ -1,0 +1,156 @@
+# PCF8563 RTC test sketch
+
+A menu-driven serial test sketch for the [PCF8563 breakout board](../README.md), running on an Arduino Uno under PlatformIO.
+
+This replaces the earlier `firmware/pcf8563_test` sketch, which was a basic "are you alive" ping that set and read the time. It has moved here so the test firmware lives with the device it tests, and it has grown into a small terminal interface for exercising the whole chip: time, alarm, `/INT`, and CLKOUT.
+
+The sketch talks to the PCF8563 registers directly over `Wire` rather than using an RTC library, because the alarm registers, the AF/AIE bits, and CLKOUT are exactly the parts most libraries do not expose — and exactly the parts worth testing on a new module. Register names and bit positions follow the [NXP PCF8563 data sheet](https://www.nxp.com/docs/en/data-sheet/PCF8563.pdf).
+
+## Wiring
+
+![Wiring diagram](wiring.svg)
+
+For the module itself — top view, pin 1 marker, and board dimensions — see the [module pinout diagram](../module-pinout.svg).
+
+```text
+Arduino Uno            PCF8563 module
+-----------            --------------
+5V  ------------------ 6  VDD
+GND ------------------ 3  GND
+A4  ------------------ 1  SDA    (I2C data)
+A5  ------------------ 2  SCL    (I2C clock)
+D2  ------------------ 4  /INT   (alarm interrupt, active low)
+                       5  V_BATT - - optional 3 V coin cell +
+                                     (coin cell - to GND)
+```
+
+| Arduino Uno | Module pin | Function | Notes |
+|------------:|-----------:|----------|-------|
+| 5V | 6 | VDD | Module runs from the Uno's 5 V rail for this test |
+| GND | 3 | GND | 0 V digital ground |
+| A4 | 1 | SDA | I2C data. The 4.7k pull-up is on the module |
+| A5 | 2 | SCL | I2C clock. The 4.7k pull-up is on the module |
+| D2 | 4 | /INT | Active-low, open-drain. The 10k pull-up is on the module |
+| — | 5 | V_BATT | Optional battery input, see below |
+
+Notes:
+
+- No external pull-up resistors are needed. The module already has 4.7k on SDA and SCL and 10k on `/INT`.
+- `/INT` to D2 is optional if you only want to read and set the time, but wire it up to test the alarm: the sketch polls D2 and announces when `/INT` is asserted.
+- V_BATT is optional for a bench test; leave pin 5 unconnected if you have no battery fitted. To test battery backup, connect a 3 V coin cell (for example via the CR1220 breakout) with + to pin 5 and − to GND. **Never connect 5 V to V_BATT.**
+- CLKOUT (chip pin 7) is not brought out to a module pin. The menu can still enable and configure it, which is useful if you probe the chip pin directly to calibrate the oscillator — see [CLKOUT and calibration](#clkout-and-calibration).
+- Double-check the module pin 1 orientation against the silkscreen before powering up. Pin 6 is VDD and pin 5 is V_BATT; swapping power onto the wrong pin is the easiest way to have a bad day.
+
+## Build, upload, monitor
+
+From this folder:
+
+```sh
+pio run              # build
+pio run -t upload    # upload to the Uno
+pio device monitor   # serial menu, 9600 baud
+```
+
+Or open this folder in VS Code with the PlatformIO extension and use its build / upload / monitor buttons. `platformio.ini` sets `monitor_speed = 9600` and `monitor_echo = yes`, so what you type is echoed back in the terminal. If you use a different serial terminal, set it to 9600 baud and turn local echo on.
+
+## The menu
+
+On startup the sketch probes the chip at I2C address `0x51`, prints the current time, alarm setting, and CLKOUT setting, then shows the menu. It deliberately does **not** set the time automatically: silently overwriting the clock on every reset would hide the battery-backup and voltage-low behaviour this sketch exists to observe.
+
+```text
+PCF8563 RTC test menu
+  1  Show time
+  2  Set time        (YYYY-MM-DD HH:MM:SS)
+  w  Watch time      (prints each second, any key stops)
+  3  Show alarm
+  4  Set alarm       (HH:MM [day|*] [weekday|*], or off)
+  5  Enable alarm    (clear AF, AIE=1: /INT on match)
+  6  Disable alarm   (AIE=0, clear AF; setting kept)
+  7  Clear alarm flag AF (release /INT)
+  8  Set CLKOUT      (off, 32768, 1024, 32, or 1 Hz)
+  9  Show CLKOUT
+  r  Dump all registers
+  ?  This menu
+>
+```
+
+Type a command and press Enter. Commands that need a value prompt for it on the next line; a blank line cancels. While the sketch sits at the menu it also watches `/INT`, so an alarm firing is announced as it happens:
+
+```text
+*** /INT asserted (LOW) -- alarm (or timer) fired. Menu 7 clears AF and releases the pin. ***
+```
+
+### Show and set the time (1, 2, w)
+
+Menu 1 prints one line, for example `2026-12-16 Wed 10:37:00`. If the voltage-low flag is set it says so: `[VL=1: time not guaranteed, please set it]`. VL is set at power-on and whenever VDD has sagged too low for the clock contents to be trusted, so VL=1 after a battery-backup test means the backup did not hold.
+
+Menu 2 prompts for `YYYY-MM-DD HH:MM:SS` (years 2000–2099; the weekday is worked out from the date). The sketch sets the STOP bit, writes seconds through years in one I2C burst as the data sheet requires, then releases STOP. Writing the seconds register also clears VL. One quirk to know: the first 1 Hz tick lands about 0.5 s after STOP is released, so the clock starts roughly half a second behind the value you typed. Type a time about half a second ahead if that matters.
+
+Menu `w` prints the time once a second until you press a key — the quickest "is it actually ticking" check.
+
+### The alarm (3, 4, 5, 6, 7)
+
+Menu 4 sets the alarm. Examples:
+
+```text
+07:30        every day at 07:30
+07:30 15     on the 15th of the month at 07:30
+07:30 * 1    on Mondays at 07:30   (weekday 0=Sun .. 6=Sat)
+07:30 15 1   only when the 15th is also a Monday
+off          disable every alarm field and the interrupt
+```
+
+Setting an alarm also enables it (clears AF, sets AIE) so it will drive `/INT`. Two pieces of PCF8563 behaviour are worth internalising, because they cause most "the alarm doesn't work" confusion:
+
+- **The alarm fires when the time increments into the match.** Setting an alarm for the current minute will not fire immediately; it fires at the start of that minute tomorrow (or the next matching day). For a quick test, set the alarm one or two minutes ahead of the current time.
+- **AF stays set until software clears it.** When the alarm matches, the AF flag is set and, if AIE is on, `/INT` is held low indefinitely. It does not release itself after a minute. Menu 7 clears AF and releases the pin.
+
+The enable bits are also inverted in the hardware, which the sketch hides but menu 3 and the register dump will show you: in each alarm register, `AE_x = 0` means that field takes part in the match and `AE_x = 1` means it is ignored. All enabled fields must match at once.
+
+Menu 5 and 6 enable and disable the alarm interrupt without losing the setting:
+
+| Command | What it does |
+|---------|--------------|
+| 4 (set) | Writes the alarm registers, clears AF, sets AIE=1 |
+| 5 (enable) | Clears AF, sets AIE=1. The stored alarm setting is used |
+| 6 (disable) | Sets AIE=0 and clears AF, releasing `/INT`. The alarm setting is kept, so menu 5 re-enables the same alarm |
+| 7 (clear AF) | Clears AF only, leaving AIE as it is |
+| 4 with `off` | Disables every alarm field (all AE_x=1), AIE=0, AF cleared |
+
+Note that with AIE=0 the AF flag is still set internally on a match; it just does not reach the `/INT` pin. Menu 3 shows AF, AIE, and the actual `/INT` pin level separately so you can see which layer is doing what.
+
+### CLKOUT and calibration (8, 9)
+
+Menu 8 sets the CLKOUT output: `off`, `32768`, `1024`, `32`, or `1` (Hz). Menu 9 shows the current setting. At power-on CLKOUT defaults to enabled at 32.768 kHz.
+
+On this module CLKOUT is not wired to a header pin, so this is for probing chip pin 7 directly — for example with a scope or frequency counter while adjusting the trimmer capacitor C2 on OSCI. Two things to remember:
+
+- **CLKOUT is open-drain.** It can only pull down, so add a pull-up resistor (10k to VDD is fine) between chip pin 7 and VDD or you will measure nothing useful.
+- Probe CLKOUT, not OSCI. Touching a probe to the crystal pins loads the oscillator and shifts the very frequency you are trying to measure. CLKOUT is the buffered divider output the data sheet intends for calibration.
+
+At 32768 Hz the maths is friendly: a measured error of +0.33 Hz is about +10 ppm, which is roughly +0.86 seconds per day fast. In general, `ppm = (measured - 32768) / 32768 * 1e6` and `seconds per day = ppm * 0.0864`. Turn C2 a little, re-measure, and iterate; small movements make a difference.
+
+When you are done, menu 8 with `off` inhibits CLKOUT. Leaving a 32.768 kHz open-drain output toggling on an unconnected pin costs a little current and adds a little noise for no benefit, so off is the sensible resting state for a module in a project. (One related quirk: the STOP bit stops the 1024/32/1 Hz CLKOUT rates but not 32.768 kHz. The sketch only sets STOP briefly while setting the time, so this should not bite in normal use.)
+
+### Register dump (r)
+
+Menu `r` dumps all 16 registers (`0x00`–`0x0F`) in hex with their names. This is the fastest way to confirm what the menu commands actually wrote, and to spot a chip that is answering I2C but holding nonsense — for example after a power-on with no battery, when the time registers are undefined and VL=1.
+
+## A suggested test run
+
+1. Wire up as above, upload, and open the monitor. The chip should be found at `0x51`. On a module that has never been powered (or has sat without a battery), expect VL=1 and a nonsense time — that is correct behaviour, not a fault.
+2. Menu 2: set the time. Menu `w`: watch it tick for a few seconds.
+3. Menu 4: set an alarm two minutes ahead. Wait for the `/INT` announcement and check pin 4 of the module (or D2) with a multimeter or LED: it should be pulled low and stay low.
+4. Menu 3: confirm AF is SET and `/INT` reads LOW. Menu 7: clear AF and confirm `/INT` returns high.
+5. Menu 6, then set another alarm a minute ahead with menu 4, then menu 6 again before it fires — or simpler, disable with menu 6 after setting and confirm `/INT` does not assert at the alarm time, while menu 3 still shows AF set internally afterwards.
+6. Menu 8: select `32768`, probe chip pin 7 with a 10k pull-up to VDD, and check the frequency. Adjust C2 if you are calibrating. Menu 8 `off` when done.
+7. Battery test: with a coin cell on V_BATT, set the time, note it, remove VDD (unplug the Uno or disconnect pin 6) for a while — an hour proves the point, a week proves it properly — then reconnect and check menu 1. The time should have advanced by the elapsed interval and VL should still be 0.
+
+## Troubleshooting
+
+- **"I2C error: no answer from PCF8563 at 0x51"** — check SDA/SCL are not swapped (module pin 1 is SDA to A4, pin 2 is SCL to A5), GND is common, and VDD (pin 6) actually has 5 V. The menu stays available so you can fix the wiring and retry without resetting.
+- **Time is nonsense and VL=1 every power-up** — the module has no battery backup holding it up, or the battery is flat or not reaching V_BATT. Set the time with menu 2; if VL returns after removing VDD, the backup path is the problem, not the sketch.
+- **Alarm never fires** — check menu 3: at least one field must be enabled, AIE must be on for `/INT` to move, and remember the alarm fires when the time increments *into* the match, so an alarm set for the current minute is a tomorrow alarm. Also confirm the clock itself is running (menu `w`); a frozen clock never reaches the alarm.
+- **`/INT` is stuck low** — AF is almost certainly still set. Menu 7 clears it. If it immediately re-asserts, check whether a timer interrupt is also driving the pin (TF/TIE in the register dump); this sketch does not use the countdown timer, but it does not clear a timer setup left behind by other firmware either.
+- **Nothing on CLKOUT** — it is open-drain and not on a module pin. Probe chip pin 7 with a pull-up to VDD, and confirm menu 9 says CLKOUT is enabled at the rate you expect.
+- **Typed input is invisible** — your terminal is not echoing. The PlatformIO monitor is configured with `monitor_echo = yes`; other terminals need local echo turned on.
