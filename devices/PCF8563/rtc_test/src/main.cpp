@@ -524,6 +524,48 @@ static void printHexByte(uint8_t v)
   Serial.print(v, HEX);
 }
 
+// The Value column, formatted by what the register actually stores
+// (data sheet section 8): the time/date and alarm minute/hour/day
+// registers are BCD, so their digits are decimal and shown without
+// a 0x prefix; weekdays and the timer count are plain binary shown
+// as decimal; the control/CLKOUT/timer-control registers are bit
+// fields and keep hex.  Flag bits sharing a BCD register (VL, AE, C)
+// are masked out here and reported in the Decoded column instead.
+// Returns the number of characters printed, for column padding.
+static uint8_t printValue(uint8_t addr, uint8_t v)
+{
+  switch (addr)
+  {
+  case REG_SECONDS:
+  case REG_MINUTES:
+  case REG_ALARM_MINUTE:
+    print2(bcdToDec(v & 0x7F));
+    return 2;
+  case REG_HOURS:
+  case REG_DAYS:
+  case REG_ALARM_HOUR:
+  case REG_ALARM_DAY:
+    print2(bcdToDec(v & 0x3F));
+    return 2;
+  case REG_MONTHS:
+    print2(bcdToDec(v & 0x1F));
+    return 2;
+  case REG_YEARS:
+    print2(bcdToDec(v));
+    return 2;
+  case REG_WEEKDAYS:
+  case REG_ALARM_WEEKDAY:
+    Serial.print(v & 0x07);
+    return 1;
+  case REG_TIMER:
+    Serial.print(v);
+    return (v >= 100) ? 3 : (v >= 10) ? 2 : 1;
+  default:
+    printHexByte(v);
+    return 4;
+  }
+}
+
 // Human-readable decoding of one register value.  r is the whole
 // register file, for the few decodings that need a neighbour (the
 // century bit for Years, the timer source clock for Timer).
@@ -658,8 +700,12 @@ static void dumpRegisters()
     printHexByte(i);
     Serial.print(F("      "));
     printPadded(names[i], 19);
-    printHexByte(r[i]);
-    Serial.print(F("    "));
+    uint8_t printed = printValue(i, r[i]);
+    while (printed < 8)
+    {
+      Serial.print(' ');
+      printed++;
+    }
     printDecoded(i, r);
     Serial.println();
   }
