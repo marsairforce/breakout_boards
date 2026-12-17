@@ -52,25 +52,43 @@ struct DateTime
 static uint8_t bcd2bin(uint8_t v) { return (v >> 4) * 10 + (v & 0x0F); }
 static uint8_t bin2bcd(uint8_t v) { return ((v / 10) << 4) | (v % 10); }
 
+// Arduino Wire has a 32-byte buffer, so transfers are chunked:
+// the 56-byte NVRAM does not fit in a single transaction.
 static bool writeRegs(uint8_t addr, const uint8_t *buf, uint8_t n)
 {
-    Wire.beginTransmission(RTC_ADDR);
-    Wire.write(addr);
-    for (uint8_t i = 0; i < n; i++)
-        Wire.write(buf[i]);
-    return Wire.endTransmission() == 0;
+    while (n > 0)
+    {
+        uint8_t chunk = n > 16 ? 16 : n;
+        Wire.beginTransmission(RTC_ADDR);
+        Wire.write(addr);
+        for (uint8_t i = 0; i < chunk; i++)
+            Wire.write(buf[i]);
+        if (Wire.endTransmission() != 0)
+            return false;
+        addr += chunk;
+        buf += chunk;
+        n -= chunk;
+    }
+    return true;
 }
 
 static bool readRegs(uint8_t addr, uint8_t *buf, uint8_t n)
 {
-    Wire.beginTransmission(RTC_ADDR);
-    Wire.write(addr);
-    if (Wire.endTransmission() != 0)
-        return false;
-    if (Wire.requestFrom(RTC_ADDR, n) != n)
-        return false;
-    for (uint8_t i = 0; i < n; i++)
-        buf[i] = Wire.read();
+    while (n > 0)
+    {
+        uint8_t chunk = n > 16 ? 16 : n;
+        Wire.beginTransmission(RTC_ADDR);
+        Wire.write(addr);
+        if (Wire.endTransmission() != 0)
+            return false;
+        if (Wire.requestFrom(RTC_ADDR, chunk) != chunk)
+            return false;
+        for (uint8_t i = 0; i < chunk; i++)
+            buf[i] = Wire.read();
+        addr += chunk;
+        buf += chunk;
+        n -= chunk;
+    }
     return true;
 }
 
