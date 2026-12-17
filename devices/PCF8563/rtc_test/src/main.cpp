@@ -1962,8 +1962,22 @@ static bool handlePageCommand(char cmd)
     switch (cmd)
     {
     case '1':
+    {
+      DateTime now;
+      if (readTime(now) && now.vl)
+      {
+        // Nothing meaningful to show yet: go straight to setting
+        // it instead of scolding and bouncing back.
+        printTime(now);
+        Serial.println(F("Clock not set. Enter date/time as "
+                         "YYYY-MM-DD HH:MM[:SS] (blank line cancels):"));
+        mode = MODE_SET_DATETIME;
+        printPrompt();
+        return true;
+      }
       showTime();
       break;
+    }
     case '2':
       mode = MODE_SET_DATETIME;
       Serial.println(F("Enter date/time as YYYY-MM-DD HH:MM[:SS] "
@@ -2135,6 +2149,8 @@ static void handleSetDateTimeLine(const char *line)
     {
       Serial.print(F("Time set to "));
       printTime(t);
+      Serial.print(F("Clock now reads "));
+      showTime();
       Serial.println(F("(First tick is ~0.5 s after setting, so the clock "
                        "starts about half a second behind the value typed.)"));
     }

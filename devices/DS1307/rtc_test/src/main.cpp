@@ -690,7 +690,21 @@ static void handleLine(char *s)
         else Serial.println(F("Unknown command. ? for menu."));
         break;
     case MODE_TIME_MENU:
-        if (cmd == '1') showTime();
+        if (cmd == '1')
+        {
+            DateTime t;
+            if (readTime(t) && (t.halted || !validDateTime(t)))
+            {
+                // Nothing meaningful to show yet: go straight to
+                // setting it instead of scolding and bouncing back.
+                printDateTime(t);
+                Serial.println();
+                Serial.println(F("Clock not set. Enter YYYY-MM-DD HH:MM[:SS] (blank cancels):"));
+                mode = MODE_SET_DATETIME;
+            }
+            else
+                showTime();
+        }
         else if (cmd == '2') { mode = MODE_SET_DATETIME; Serial.println(F("Enter YYYY-MM-DD HH:MM[:SS] (blank cancels):")); }
         else if (cmd == '3') { mode = MODE_SET_DATE; Serial.println(F("Enter YYYY-MM-DD (blank cancels):")); }
         else if (cmd == '4') { mode = MODE_SET_TIME; Serial.println(F("Enter HH:MM:SS (blank cancels):")); }
