@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="400" viewBox="0 0 760 400" font-family="sans-serif">
+<rect width="760" height="400" fill="white"/>
+<text x="380" y="30" font-size="20" font-weight="bold" text-anchor="middle">DS1307 module to Arduino Uno wiring</text>
+<rect x="60" y="55" width="170" height="300" rx="10" fill="#0e7c86"/>
+<text x="145" y="85" font-size="16" font-weight="bold" fill="white" text-anchor="middle">Arduino Uno</text>
+<rect x="530" y="55" width="170" height="300" rx="10" fill="#5b2d8e"/>
+<text x="615" y="85" font-size="16" font-weight="bold" fill="white" text-anchor="middle">DS1307 module</text>
+<text x="215" y="125" font-size="14" fill="white" text-anchor="end">Uno 5V</text>
+<line x1="230" y1="120" x2="530" y2="120" stroke="#333" stroke-width="2"/>
+<text x="545" y="125" font-size="14" fill="white">6  VCC</text>
+<text x="380" y="114" font-size="11" fill="#555" text-anchor="middle">5 V only</text>
+<text x="215" y="167" font-size="14" fill="white" text-anchor="end">Uno GND</text>
+<line x1="230" y1="162" x2="530" y2="162" stroke="#333" stroke-width="2"/>
+<text x="545" y="167" font-size="14" fill="white">3  GND</text>
+<text x="215" y="209" font-size="14" fill="white" text-anchor="end">Uno A4</text>
+<line x1="230" y1="204" x2="530" y2="204" stroke="#333" stroke-width="2"/>
+<text x="545" y="209" font-size="14" fill="white">4  SDA</text>
+<text x="380" y="198" font-size="11" fill="#555" text-anchor="middle">4.7k pull-up on module</text>
+<text x="215" y="251" font-size="14" fill="white" text-anchor="end">Uno A5</text>
+<line x1="230" y1="246" x2="530" y2="246" stroke="#333" stroke-width="2"/>
+<text x="545" y="251" font-size="14" fill="white">5  SCL</text>
+<text x="380" y="240" font-size="11" fill="#555" text-anchor="middle">4.7k pull-up on module</text>
+<text x="215" y="293" font-size="14" fill="white" text-anchor="end">Uno D2</text>
+<line x1="230" y1="288" x2="530" y2="288" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="545" y="293" font-size="14" fill="white">1  SQW</text>
+<text x="380" y="282" font-size="11" fill="#555" text-anchor="middle">optional; open-drain, internal pull-up</text>
+<text x="215" y="335" font-size="14" fill="white" text-anchor="end">Coin cell +</text>
+<line x1="230" y1="330" x2="530" y2="330" stroke="#333" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="545" y="335" font-size="14" fill="white">2  VBAT</text>
+<text x="380" y="324" font-size="11" fill="#555" text-anchor="middle">optional 3 V; cell - to GND</text>
+<text x="380" y="385" font-size="12" fill="#555" text-anchor="middle">Serial monitor 115200 baud. Dashed = optional.</text>
+</svg>

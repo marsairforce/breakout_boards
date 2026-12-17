@@ -2,6 +2,8 @@
 
 ![built](./doc/20261103_001303.png)
 
+![all three built modules, top and underside](./doc/20261103_001244.png)
+
 I had first made a breakout board for the PCF85063.
 
 - This is the newer part.
@@ -14,6 +16,8 @@ So circling back to make a breakout board for this now too. I have the IC.
 I might as well make use of them.
 
 ## Features
+
+Data sheet: [PCF8563.pdf](doc/PCF8563.pdf) in this repo ([NXP original](https://www.nxp.com/docs/en/data-sheet/PCF8563.pdf)).
 
 This is an I2C bus device. The module provides 4.7k pull up resistors.
 
@@ -29,7 +33,7 @@ There is an /INT output pin that is pulled down (active low) when the RTC fires 
 
 The PCF8563 does not have a separate pin for battery power. Thus we need to provide our own circuit to isolate the main circuit power from the battery power to prevent the battery from back-powering the circuit and from the circuit putting power into the battery. Oddly this was most of the effort of this breakout board.
 
-My previous RTC design had the battery holder not on the module, requiring you to place your own battery. I kept that here again. I did create a separate CR1220 breakout board too. so the SMD battery holder bracket could be conveniently attached to a breadboard. See that breakout in its folder.
+My previous RTC design had the battery holder not on the module, requiring you to place your own battery. I kept that here again. I did create a separate [CR1220 breakout board](../CR1220/README.md) too. so the SMD battery holder bracket could be conveniently attached to a breadboard. See that breakout in its folder.
 
 ## Module
 
@@ -74,7 +78,7 @@ A few things that catch people out:
 - The alarm fires when the time *increments into* the match, and only when every enabled alarm field matches at once. Setting an alarm for the current minute does not fire it immediately. Once fired, `AF` holds `/INT` low (if `AIE` is on) until software clears `AF`.
 - Read or write the time registers `0x02`–`0x08` in a single burst access, as the data sheet requires. Separate accesses can straddle a rollover and give a torn date/time, and the counters are frozen during the access, so keep it well under a second.
 - Bits marked unused in the data sheet should be written as 0 — and do not read back as 0. On real silicon they return undefined values that change between reads (observed on the bench: `CLKOUT_control` reading `0xC0`, then `0xD4`, then `0xA0` with nothing written in between; same for `Timer_control` and the top bits of `Control_status_2`). Always mask to the implemented bits. The trap: compare a raw register byte against a previous read to detect change and the undefined bits will report changes that never happened; read-modify-write without masking and you write the garbage back, against the data sheet's write-as-0 rule. (Yes, this amounts to an accidental random number generator — roughly a dozen undefined bits per read across the three registers. It is almost certainly internal divider/bus state leaking onto the unimplemented positions rather than true entropy, so the bits are likely correlated with the 32.768 kHz chain and with when you read: fine as a dice-roller seed stirrer, never for anything cryptographic.)
-- Full details are in the [NXP PCF8563 data sheet](https://www.nxp.com/docs/en/data-sheet/PCF8563.pdf), section 8.
+- Full details are in the [PCF8563 data sheet](doc/PCF8563.pdf) in this repo ([NXP original](https://www.nxp.com/docs/en/data-sheet/PCF8563.pdf)), section 8.
 
 ## Test sketch
 

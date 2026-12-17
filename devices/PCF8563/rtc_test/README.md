@@ -4,7 +4,7 @@ A menu-driven serial test sketch for the [PCF8563 breakout board](../README.md),
 
 This replaces the earlier `firmware/pcf8563_test` sketch, which was a basic "are you alive" ping that set and read the time. It has moved here so the test firmware lives with the device it tests, and it has grown into a small terminal interface for exercising the whole chip: time, alarm, `/INT`, and CLKOUT.
 
-The sketch talks to the PCF8563 registers directly over `Wire` rather than using an RTC library, because the alarm registers, the AF/AIE bits, and CLKOUT are exactly the parts most libraries do not expose — and exactly the parts worth testing on a new module. Register names and bit positions follow the [NXP PCF8563 data sheet](https://www.nxp.com/docs/en/data-sheet/PCF8563.pdf).
+The sketch talks to the PCF8563 registers directly over `Wire` rather than using an RTC library, because the alarm registers, the AF/AIE bits, and CLKOUT are exactly the parts most libraries do not expose — and exactly the parts worth testing on a new module. Register names and bit positions follow the [PCF8563 data sheet](../doc/PCF8563.pdf) in this repo.
 
 ## Why a serial menu, not a test jig
 
@@ -95,7 +95,7 @@ Type a command and press Enter. A bare Enter at any menu clears the terminal and
 
 **Show time** prints one line, for example `2026-12-16 Wed 10:37:00`. If the voltage-low flag is set it says so: `[VL=1: time not guaranteed, please set it]`. VL is set at power-on and whenever VDD has sagged too low for the clock contents to be trusted, so VL=1 after a battery-backup test means the backup did not hold.
 
-**Set the date and time** prompts for `YYYY-MM-DD HH:MM:SS` (years 2000–2099; the weekday is worked out from the date). The sketch sets the STOP bit, writes seconds through years in one I2C burst as the data sheet requires, then releases STOP. Writing the seconds register also clears VL. One quirk to know: the first 1 Hz tick lands about 0.5 s after STOP is released, so the clock starts roughly half a second behind the value you typed. Type a time about half a second ahead if that matters.
+If the clock is not set yet (VL=1), **Show time** goes straight to the set-date-and-time prompt instead of just reporting VL, and shows the new time once set. **Set the date and time** prompts for `YYYY-MM-DD HH:MM[:SS]` (years 2000–2099; the weekday is worked out from the date). The sketch sets the STOP bit, writes seconds through years in one I2C burst as the data sheet requires, then releases STOP. Writing the seconds register also clears VL. One quirk to know: the first 1 Hz tick lands about 0.5 s after STOP is released, so the clock starts roughly half a second behind the value you typed. Type a time about half a second ahead if that matters.
 
 **Set the date** (`YYYY-MM-DD`) and **set the time** (`HH:MM:SS`) change one half and keep the other; if VL was set, the sketch warns that the half you did not set was not guaranteed. **Watch time** (`w`) prints the time once a second until you press a key — the quickest "is it actually ticking" check.
 
